@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>利用希望日アンケート</title>
+  <title>利用希望日アンケート・予定変更</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -12,7 +13,7 @@
       background-color: #f4f6f8;
       color: #333;
     }
-    
+
     .card {
       background: #fff;
       padding: 16px 12px;
@@ -36,8 +37,8 @@
     h2 { margin-top: 0; font-size: 1.2rem; color: #1a73e8; text-align: center; }
     .form-group { margin-bottom: 16px; }
     label { display: block; font-weight: bold; margin-bottom: 6px; font-size: 0.9rem; }
-    
-    input[type="text"], textarea {
+
+    input[type="text"], textarea, select {
       width: 100%;
       padding: 10px;
       border: 1px solid #ccc;
@@ -45,8 +46,9 @@
       box-sizing: border-box;
       font-size: 1rem;
       font-family: inherit;
+      background: #fff;
     }
-    
+
     textarea {
       resize: vertical;
       min-height: 70px;
@@ -64,7 +66,7 @@
       margin-top: 6px;
       display: none;
     }
-    
+
     /* カレンダー関連のスタイル */
     .calendar-header {
       display: flex;
@@ -105,26 +107,30 @@
     }
     .day-cell:hover { background: #f1f3f4; }
     .day-cell.empty { background: transparent; border: none; cursor: default; }
-    
-    /* 日曜・休業日のスタイル（濃いグレー・押せない） */
-    .day-cell.closed {
+
+    /* 締切超過・休業日のスタイル（押せない） */
+    .day-cell.closed,
+    .day-cell.locked {
       background: #e0e0e0;
       border-color: #d0d0d0;
       cursor: not-allowed;
+      opacity: 0.85;
     }
-    .day-cell.closed .day-number { color: #777; }
-    .day-cell.closed .day-status { color: #888; }
-    
+    .day-cell.closed .day-number,
+    .day-cell.locked .day-number { color: #777; }
+    .day-cell.closed .day-status,
+    .day-cell.locked .day-status { color: #888; }
+
     .day-number { font-size: 0.85rem; color: #333; }
     .day-status { font-size: 1.2rem; font-weight: bold; margin-top: 2px; }
 
     .day-cell.status-none .day-status { color: #ccc; }
     .day-cell.status-circle { background: #e8f0fe; border-color: #1a73e8; }
     .day-cell.status-circle .day-status { color: #1a73e8; }
-    
+
     .day-cell.status-triangle { background: #fef7e0; border-color: #f9ab00; }
     .day-cell.status-triangle .day-status { color: #b06000; }
-    
+
     .day-cell.status-cross { background: #f8f9fa; }
     .day-cell.status-cross .day-status { color: #999; }
 
@@ -152,8 +158,16 @@
     }
     button.submit-btn:hover { background-color: #1557b0; }
     button.submit-btn:disabled { background-color: #ccc; cursor: not-allowed; }
-    
+
     #loading { display: none; text-align: center; color: #666; margin-top: 10px; }
+    #info-banner {
+      background: #eef4ff;
+      color: #1a4b8c;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+    }
 
     #thank-you-view {
       display: none;
@@ -170,25 +184,37 @@
       line-height: 1.6;
       margin-bottom: 24px;
     }
+
+    .debug-box {
+      margin-top: 20px;
+      padding-top: 12px;
+      border-top: 1px dashed #ddd;
+      font-size: 0.75rem;
+      color: #888;
+      word-break: break-all;
+    }
   </style>
 </head>
 <body>
 
   <div class="card">
-    <!-- 入力フォーム画面 -->
     <div id="form-view">
-      <h2>利用希望日アンケート（来月）</h2>
-      
-      <div class="form-group">
-        <label for="name">利用者名</label>
-        <input type="text" id="name" placeholder="例：山田 太郎" oninput="clearError()" required>
+      <h2 id="page-heading">利用希望日の確認・変更</h2>
+      <div id="info-banner">LINE情報を確認しています...</div>
+
+      <div class="form-group" id="child-select-group" style="display:none;">
+        <label for="child-select">対象のお子さん</label>
+        <select id="child-select" onchange="onChildChange()"></select>
       </div>
 
-      <input type="hidden" id="email" value="<?= userEmail ?>">
+      <div class="form-group" id="name-input-group" style="display:none;">
+        <label for="name">利用者名</label>
+        <input type="text" id="name" placeholder="例：山田 太郎" oninput="clearError()">
+      </div>
 
       <div class="form-group">
-        <div class="calendar-header" id="calendar-title">2026年12月</div>
-        
+        <div class="calendar-header" id="calendar-title">読み込み中...</div>
+
         <div class="calendar-grid" id="calendar-grid">
           <div class="weekday">日</div>
           <div class="weekday">月</div>
@@ -203,192 +229,242 @@
           <span>タップで切替：</span>
           <span style="color: #1a73e8; font-weight: bold;">〇 (利用希望)</span>
           <span style="color: #b06000; font-weight: bold;">△ (要相談)</span>
-          <span style="color: #999;">× (なし)</span>
-          <span style="color: #777; font-weight: bold;">■ (休業日)</span>
+          <span style="color: #999;">- (なし)</span>
+          <span style="color: #777; font-weight: bold;">締切/休 (変更不可)</span>
         </div>
       </div>
 
       <div class="form-group">
         <label for="memo">備考事項（任意）</label>
-        <textarea id="memo" placeholder="その他連絡事項があれば記入してください"></textarea>
+        <textarea id="memo" placeholder="連絡事項や変更理由があれば記入してください"></textarea>
       </div>
 
       <div id="error-message"></div>
 
-      <button class="submit-btn" id="submit-btn" onclick="submitData()">送信する</button>
+      <button class="submit-btn" id="submit-btn" onclick="submitData()" disabled>読み込み中...</button>
       <div id="loading">送信中...</div>
+
+      <div class="debug-box" id="debug-info">LINE userId: 未取得</div>
     </div>
 
-    <!-- 送信完了画面（サンクスページ） -->
     <div id="thank-you-view">
       <h2>送信完了しました</h2>
-      <p>アンケートのご協力ありがとうございました。<br>回答内容が正常に記録されました。</p>
-      <button class="submit-btn" onclick="resetForm()">続けて別のお子さんの回答を入力する</button>
+      <p id="thank-you-msg">内容を受け付けました。<br>スプレッドシートへの反映が完了しています。</p>
+      <button class="submit-btn" onclick="resetToSchedule()">予定一覧へ戻る</button>
     </div>
   </div>
 
   <script>
-    // GAS側（サーバー）から渡された年と月（月は1〜12の数値）をセット
-    const year = <?= targetYear ?>;
-    const rawMonth = <?= targetMonth ?>; 
-    const month = rawMonth - 1; // JavaScriptの月は0始まり（0=1月, 11=12月）のため -1 する
-    
-    const targetMonthStr = `${year}-${String(rawMonth).padStart(2, '0')}`;
+    // =========================================================================
+    // 設定値（ご自身のLIFF IDとGASウェブアプリURLに書き換えてください）
+    // =========================================================================
+    const LIFF_ID = "YOUR_LIFF_ID";
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzqBGEQeZIKWVRCMQKCkSgbB5E7OO91FSlZDg6sv3hHIc1IYYMOWgjC4z-t5wT7Ig/exec";
 
-    const statusMap = {};
-    const cycle = ['-', '〇', '△'];
+    const cycle = ["-", "〇", "△"];
+    let currentUserId = "";
+    let targetMonthStr = "";
+    let childrenSchedules = [];
+    let activeSchedules = [];
+    let initialValueMap = {};
+    let statusMap = {};
+    let isUnregisteredMode = false;
 
-    window.onload = function() {
-      document.getElementById('calendar-title').textContent = `${year}年 ${month + 1}月`;
-      buildCalendar();
+    window.onload = async function() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+        const profile = await liff.getProfile();
+        currentUserId = profile.userId;
+        document.getElementById("debug-info").textContent = "LINE userId: " + currentUserId;
+
+        await fetchScheduleFromGas();
+      } catch (err) {
+        document.getElementById("info-banner").textContent = "LIFF初期化エラー: " + (err.message || err);
+      }
     };
 
-    function buildCalendar() {
-      const grid = document.getElementById('calendar-grid');
-      const firstDayIndex = new Date(year, month, 1).getDay();
-      const lastDay = new Date(year, month + 1, 0).getDate();
+    async function postToGas(bodyObj) {
+      const res = await fetch(GAS_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(bodyObj)
+      });
+      return await res.json();
+    }
+
+    async function fetchScheduleFromGas() {
+      document.getElementById("info-banner").textContent = "現在の予定を読み込んでいます...";
+      const data = await postToGas({ action: "getSchedule", userId: currentUserId });
+
+      if (!data.ok && data.unregistered) {
+        // 未登録ユーザーの場合は初回アンケート入力モードへ切替
+        isUnregisteredMode = true;
+        setupFallbackCalendar();
+        return;
+      }
+
+      if (!data.ok) {
+        document.getElementById("info-banner").textContent = data.message || "予定の取得に失敗しました。";
+        return;
+      }
+
+      isUnregisteredMode = false;
+      targetMonthStr = data.targetMonth;
+      childrenSchedules = data.children || [];
+
+      if (childrenSchedules.length === 0) {
+        document.getElementById("info-banner").textContent = "紐づく児童データがありません。";
+        return;
+      }
+
+      const [yStr, mStr] = targetMonthStr.split("-");
+      document.getElementById("calendar-title").textContent = `${Number(yStr)}年 ${Number(mStr)}月`;
+
+      const selectEl = document.getElementById("child-select");
+      selectEl.innerHTML = childrenSchedules.map((c, idx) =>
+        `<option value="${idx}">${c.childName}</option>`
+      ).join("");
+
+      document.getElementById("child-select-group").style.display = "block";
+      document.getElementById("name-input-group").style.display = "none";
+      document.getElementById("info-banner").textContent = "変更したい日付をタップして切替後、「変更を送信する」を押してください。";
+
+      const submitBtn = document.getElementById("submit-btn");
+      submitBtn.disabled = false;
+      submitBtn.textContent = "変更を送信する";
+
+      onChildChange();
+    }
+
+    function onChildChange() {
+      const idx = Number(document.getElementById("child-select").value || 0);
+      const child = childrenSchedules[idx];
+      if (!child) return;
+
+      activeSchedules = child.schedules || [];
+      initialValueMap = {};
+      statusMap = {};
+
+      activeSchedules.forEach(item => {
+        const val = cycle.includes(item.value) ? item.value : "-";
+        initialValueMap[item.date] = val;
+        statusMap[item.date] = val;
+      });
+
+      renderScheduleCalendar(activeSchedules);
+    }
+
+    function renderScheduleCalendar(schedules) {
+      const grid = document.getElementById("calendar-grid");
+      resetWeekdayHeaders(grid);
+
+      if (!schedules || schedules.length === 0) return;
+
+      const firstDate = new Date(schedules[0].date + "T00:00:00");
+      const firstDayIndex = firstDate.getDay();
 
       for (let i = 0; i < firstDayIndex; i++) {
-        const emptyCell = document.createElement('div');
-        emptyCell.className = 'day-cell empty';
+        const emptyCell = document.createElement("div");
+        emptyCell.className = "day-cell empty";
         grid.appendChild(emptyCell);
       }
 
-      for (let day = 1; day <= lastDay; day++) {
-        const dd = String(day).padStart(2, '0');
-        const mm = String(month + 1).padStart(2, '0');
-        const dateStr = `${year}-${mm}-${dd}`;
-        
-        const currentDayOfWeek = new Date(year, month, day).getDay();
-        const isSunday = (currentDayOfWeek === 0);
+      schedules.forEach(item => {
+        const dayNum = Number(item.date.split("-")[2]);
+        const currentVal = statusMap[item.date] || "-";
+        const cell = document.createElement("div");
+        cell.dataset.date = item.date;
 
-        const cell = document.createElement('div');
-        cell.dataset.date = dateStr;
-
-        if (isSunday) {
-          cell.className = 'day-cell closed';
+        if (!item.editable) {
+          cell.className = "day-cell locked";
           cell.innerHTML = `
-            <span class="day-number">${day}</span>
-            <span class="day-status">休</span>
+            <span class="day-number">${dayNum}</span>
+            <span class="day-status">${currentVal === "-" ? "締" : currentVal}</span>
           `;
         } else {
-          cell.className = 'day-cell status-cross';
-          cell.innerHTML = `
-            <span class="day-number">${day}</span>
-            <span class="day-status">-</span>
-          `;
-          
-          statusMap[dateStr] = '-';
-
+          applyStatusStyle(cell, dayNum, currentVal);
           cell.onclick = function() {
-            const currentStatus = statusMap[dateStr];
-            let currentIndex = cycle.indexOf(currentStatus);
-            let nextIndex = (currentIndex + 1) % cycle.length;
-            let nextStatus = cycle[nextIndex];
-
-            statusMap[dateStr] = nextStatus;
-
-            cell.className = 'day-cell';
-            const statusSpan = cell.querySelector('.day-status');
-            
-            if (nextStatus === '〇') {
-              cell.classList.add('status-circle');
-              statusSpan.textContent = '〇';
-            } else if (nextStatus === '△') {
-              cell.classList.add('status-triangle');
-              statusSpan.textContent = '△';
-            } else {
-              cell.classList.add('status-cross');
-              statusSpan.textContent = '-';
-            }
+            const cur = statusMap[item.date];
+            const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+            statusMap[item.date] = next;
+            applyStatusStyle(cell, dayNum, next);
           };
         }
 
         grid.appendChild(cell);
-      }
+      });
     }
 
-    function clearError() {
-      const nameInput = document.getElementById('name');
-      const errorDiv = document.getElementById('error-message');
-      if (nameInput.value.trim() !== '') {
-        nameInput.classList.remove('error');
-        errorDiv.style.display = 'none';
-        errorDiv.textContent = '';
-      }
+    function applyStatusStyle(cell, dayNum, status) {
+      cell.className = "day-cell";
+      let cls = "status-cross";
+      if (status === "〇") cls = "status-circle";
+      else if (status === "△") cls = "status-triangle";
+      cell.classList.add(cls);
+      cell.innerHTML = `
+        <span class="day-number">${dayNum}</span>
+        <span class="day-status">${status}</span>
+      `;
     }
 
-    function submitData() {
-      const nameInput = document.getElementById('name');
-      const name = nameInput.value.trim();
-      const email = document.getElementById('email').value;
-      const memo = document.getElementById('memo').value.trim();
-      const errorDiv = document.getElementById('error-message');
+    // 未登録ユーザー向け（翌月カレンダーでの初回入力フォールバック）
+    function setupFallbackCalendar() {
+      const d = new Date();
+      d.setMonth(d.getMonth() + 1);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      targetMonthStr = `${y}-${String(m + 1).padStart(2, "0")}`;
 
-      if (!name) {
-        nameInput.classList.add('error');
-        errorDiv.textContent = '※ 利用者名を入力してください。';
-        errorDiv.style.display = 'block';
-        nameInput.focus();
-        return;
+      document.getElementById("page-heading").textContent = "利用希望日アンケート（来月）";
+      document.getElementById("info-banner").textContent = "まだLINE IDが紐づいていません。お名前を入力して初回希望日をお送りください。";
+      document.getElementById("child-select-group").style.display = "none";
+      document.getElementById("name-input-group").style.display = "block";
+      document.getElementById("calendar-title").textContent = `${y}年 ${m + 1}月`;
+
+      const submitBtn = document.getElementById("submit-btn");
+      submitBtn.disabled = false;
+      submitBtn.textContent = "送信する";
+
+      const grid = document.getElementById("calendar-grid");
+      resetWeekdayHeaders(grid);
+
+      const firstDayIndex = new Date(y, m, 1).getDay();
+      const lastDay = new Date(y, m + 1, 0).getDate();
+
+      for (let i = 0; i < firstDayIndex; i++) {
+        const emptyCell = document.createElement("div");
+        emptyCell.className = "day-cell empty";
+        grid.appendChild(emptyCell);
       }
 
-      const responses = [];
-      for (const [date, status] of Object.entries(statusMap)) {
-        if (status === '〇' || status === '△') {
-          responses.push({
-            date: date,
-            status: status
-          });
+      for (let day = 1; day <= lastDay; day++) {
+        const dd = String(day).padStart(2, "0");
+        const mm = String(m + 1).padStart(2, "0");
+        const dateStr = `${y}-${mm}-${dd}`;
+        const isSunday = (new Date(y, m, day).getDay() === 0);
+
+        const cell = document.createElement("div");
+        if (isSunday) {
+          cell.className = "day-cell closed";
+          cell.innerHTML = `<span class="day-number">${day}</span><span class="day-status">休</span>`;
+        } else {
+          statusMap[dateStr] = "-";
+          applyStatusStyle(cell, day, "-");
+          cell.onclick = function() {
+            const next = cycle[(cycle.indexOf(statusMap[dateStr]) + 1) % cycle.length];
+            statusMap[dateStr] = next;
+            applyStatusStyle(cell, day, next);
+          };
         }
+        grid.appendChild(cell);
       }
-
-      if (responses.length === 0) {
-        alert('利用希望日（〇または△）が1日も選択されていません。');
-        return;
-      }
-
-      const payload = {
-        name: name,
-        email: email,
-        memo: memo,
-        targetMonth: targetMonthStr,
-        responses: responses
-      };
-
-      document.getElementById('submit-btn').disabled = true;
-      document.getElementById('loading').style.display = 'block';
-
-      google.script.run
-        .withSuccessHandler(function(res) {
-          document.getElementById('form-view').style.display = 'none';
-          document.getElementById('thank-you-view').style.display = 'block';
-          window.scrollTo(0, 0);
-        })
-        .withFailureHandler(function(err) {
-          alert('エラーが発生しました: ' + err.message);
-          document.getElementById('submit-btn').disabled = false;
-          document.getElementById('loading').style.display = 'none';
-        })
-        .saveResponses(payload);
     }
 
-    function resetForm() {
-      const nameInput = document.getElementById('name');
-      nameInput.value = '';
-      nameInput.classList.remove('error');
-      
-      document.getElementById('memo').value = '';
-
-      const errorDiv = document.getElementById('error-message');
-      errorDiv.style.display = 'none';
-      errorDiv.textContent = '';
-
-      for (const key in statusMap) {
-        delete statusMap[key];
-      }
-      
-      const grid = document.getElementById('calendar-grid');
+    function resetWeekdayHeaders(grid) {
       grid.innerHTML = `
         <div class="weekday">日</div>
         <div class="weekday">月</div>
@@ -398,16 +474,124 @@
         <div class="weekday">金</div>
         <div class="weekday">土</div>
       `;
-      buildCalendar();
+    }
 
-      const submitBtn = document.getElementById('submit-btn');
-      submitBtn.disabled = false;
-      submitBtn.style.display = 'block';
-      document.getElementById('loading').style.display = 'none';
+    function clearError() {
+      const nameInput = document.getElementById("name");
+      const errorDiv = document.getElementById("error-message");
+      if (nameInput.value.trim() !== "") {
+        nameInput.classList.remove("error");
+        errorDiv.style.display = "none";
+        errorDiv.textContent = "";
+      }
+    }
 
-      document.getElementById('thank-you-view').style.display = 'none';
-      document.getElementById('form-view').style.display = 'block';
+    async function submitData() {
+      const memo = document.getElementById("memo").value.trim();
+      const btn = document.getElementById("submit-btn");
+
+      if (isUnregisteredMode) {
+        const nameInput = document.getElementById("name");
+        const name = nameInput.value.trim();
+        const errorDiv = document.getElementById("error-message");
+
+        if (!name) {
+          nameInput.classList.add("error");
+          errorDiv.textContent = "※ 利用者名を入力してください。";
+          errorDiv.style.display = "block";
+          nameInput.focus();
+          return;
+        }
+
+        const responses = Object.entries(statusMap)
+          .filter(([_, st]) => st === "〇" || st === "△")
+          .map(([date, status]) => ({ date, status }));
+
+        if (responses.length === 0) {
+          alert("利用希望日（〇または△）が1日も選択されていません。");
+          return;
+        }
+
+        btn.disabled = true;
+        document.getElementById("loading").style.display = "block";
+
+        const res = await postToGas({
+          action: "saveInitial",
+          payload: {
+            name,
+            email: currentUserId,
+            memo,
+            targetMonth: targetMonthStr,
+            responses
+          }
+        });
+
+        btn.disabled = false;
+        document.getElementById("loading").style.display = "none";
+
+        if (res.status === "success" || res.ok) {
+          showThankYou("アンケートのご協力ありがとうございました。<br>回答内容が正常に記録されました。");
+        } else {
+          alert("エラーが発生しました: " + (res.message || "保存失敗"));
+        }
+        return;
+      }
+
+      const idx = Number(document.getElementById("child-select").value || 0);
+      const child = childrenSchedules[idx];
+      if (!child) return;
+
+      const changes = [];
+      for (const item of activeSchedules) {
+        if (!item.editable) continue;
+        const cur = statusMap[item.date];
+        const orig = initialValueMap[item.date];
+        if (cur !== orig) {
+          changes.push({ date: item.date, value: cur });
+        }
+      }
+
+      if (changes.length === 0 && !memo) {
+        alert("変更された日付がありません。");
+        return;
+      }
+
+      btn.disabled = true;
+      document.getElementById("loading").style.display = "block";
+
+      const res = await postToGas({
+        action: "updateSchedule",
+        payload: {
+          userId: currentUserId,
+          childName: child.childName,
+          changes,
+          memo
+        }
+      });
+
+      btn.disabled = false;
+      document.getElementById("loading").style.display = "none";
+
+      if (res.ok) {
+        showThankYou("予定の変更を受け付けました。<br>カレンダーへの反映も自動で進みます。");
+      } else {
+        alert("変更できませんでした: " + (res.message || "エラー"));
+      }
+    }
+
+    function showThankYou(htmlText) {
+      document.getElementById("thank-you-msg").innerHTML = htmlText;
+      document.getElementById("form-view").style.display = "none";
+      document.getElementById("thank-you-view").style.display = "block";
       window.scrollTo(0, 0);
+    }
+
+    async function resetToSchedule() {
+      document.getElementById("memo").value = "";
+      document.getElementById("thank-you-view").style.display = "none";
+      document.getElementById("form-view").style.display = "block";
+      window.scrollTo(0, 0);
+      await fetchScheduleFromGas();
     }
   </script>
 </body>
