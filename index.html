@@ -34,7 +34,13 @@
       }
     }
 
-    h2 { margin-top: 0; font-size: 1.2rem; color: #1a73e8; text-align: center; }
+    h2 {
+      margin-top: 0;
+      font-size: 1.2rem;
+      color: #1a73e8;
+      text-align: center;
+    }
+
     .form-group { margin-bottom: 16px; }
     label { display: block; font-weight: bold; margin-bottom: 6px; font-size: 0.9rem; }
 
@@ -67,7 +73,16 @@
       display: none;
     }
 
-    /* カレンダー関連のスタイル */
+    #info-banner {
+      background: #eef4ff;
+      color: #1a4b8c;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+    }
+
+    /* カレンダー */
     .calendar-header {
       display: flex;
       justify-content: space-between;
@@ -76,11 +91,13 @@
       font-weight: bold;
       font-size: 1.1rem;
     }
+
     .calendar-grid {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
       gap: 4px;
     }
+
     .weekday {
       text-align: center;
       font-weight: bold;
@@ -108,7 +125,6 @@
     .day-cell:hover { background: #f1f3f4; }
     .day-cell.empty { background: transparent; border: none; cursor: default; }
 
-    /* 締切超過・休業日のスタイル（押せない） */
     .day-cell.closed,
     .day-cell.locked {
       background: #e0e0e0;
@@ -124,7 +140,6 @@
     .day-number { font-size: 0.85rem; color: #333; }
     .day-status { font-size: 1.2rem; font-weight: bold; margin-top: 2px; }
 
-    .day-cell.status-none .day-status { color: #ccc; }
     .day-cell.status-circle { background: #e8f0fe; border-color: #1a73e8; }
     .day-cell.status-circle .day-status { color: #1a73e8; }
 
@@ -160,14 +175,6 @@
     button.submit-btn:disabled { background-color: #ccc; cursor: not-allowed; }
 
     #loading { display: none; text-align: center; color: #666; margin-top: 10px; }
-    #info-banner {
-      background: #eef4ff;
-      color: #1a4b8c;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      margin-bottom: 14px;
-    }
 
     #thank-you-view {
       display: none;
@@ -215,15 +222,7 @@
       <div class="form-group">
         <div class="calendar-header" id="calendar-title">読み込み中...</div>
 
-        <div class="calendar-grid" id="calendar-grid">
-          <div class="weekday">日</div>
-          <div class="weekday">月</div>
-          <div class="weekday">火</div>
-          <div class="weekday">水</div>
-          <div class="weekday">木</div>
-          <div class="weekday">金</div>
-          <div class="weekday">土</div>
-        </div>
+        <div class="calendar-grid" id="calendar-grid"></div>
 
         <div class="legend">
           <span>タップで切替：</span>
@@ -256,12 +255,14 @@
 
   <script>
     // =========================================================================
-    // 設定値（ご自身のLIFF IDとGASウェブアプリURLに書き換えてください）
+    // 設定値
     // =========================================================================
     const LIFF_ID = "2012802705-d3Ixnrb6";
     const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzqBGEQeZIKWVRCMQKCkSgbB5E7OO91FSlZDg6sv3hHIc1IYYMOWgjC4z-t5wT7Ig/exec";
 
-    const cycle = ["-", "〇", "△"];
+    const STATUS_CYCLE = ["-", "〇", "△"];
+    const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
     let currentUserId = "";
     let targetMonthStr = "";
     let childrenSchedules = [];
@@ -270,6 +271,9 @@
     let statusMap = {};
     let isUnregisteredMode = false;
 
+    // -------------------------------------------------------------------------
+    // 初期化・API通信
+    // -------------------------------------------------------------------------
     window.onload = async function() {
       try {
         await liff.init({ liffId: LIFF_ID });
@@ -301,7 +305,6 @@
       const data = await postToGas({ action: "getSchedule", userId: currentUserId });
 
       if (!data.ok && data.unregistered) {
-        // 未登録ユーザーの場合は初回アンケート入力モードへ切替
         isUnregisteredMode = true;
         setupFallbackCalendar();
         return;
@@ -325,21 +328,22 @@
       document.getElementById("calendar-title").textContent = `${Number(yStr)}年 ${Number(mStr)}月`;
 
       const selectEl = document.getElementById("child-select");
-      selectEl.innerHTML = childrenSchedules.map((c, idx) =>
-        `<option value="${idx}">${c.childName}</option>`
-      ).join("");
+      selectEl.innerHTML = childrenSchedules
+        .map((c, idx) => `<option value="${idx}">${c.childName}</option>`)
+        .join("");
 
       document.getElementById("child-select-group").style.display = "block";
       document.getElementById("name-input-group").style.display = "none";
-      document.getElementById("info-banner").textContent = "変更したい日付をタップして切替後、「変更を送信する」を押してください。";
+      document.getElementById("info-banner").textContent =
+        "変更したい日付をタップして切替後、「変更を送信する」を押してください。";
 
-      const submitBtn = document.getElementById("submit-btn");
-      submitBtn.disabled = false;
-      submitBtn.textContent = "変更を送信する";
-
+      setSubmitButtonState(false, "変更を送信する");
       onChildChange();
     }
 
+    // -------------------------------------------------------------------------
+    // カレンダー描画（共通）
+    // -------------------------------------------------------------------------
     function onChildChange() {
       const idx = Number(document.getElementById("child-select").value || 0);
       const child = childrenSchedules[idx];
@@ -350,132 +354,108 @@
       statusMap = {};
 
       activeSchedules.forEach(item => {
-        const val = cycle.includes(item.value) ? item.value : "-";
+        const val = STATUS_CYCLE.includes(item.value) ? item.value : "-";
         initialValueMap[item.date] = val;
         statusMap[item.date] = val;
       });
 
-      renderScheduleCalendar(activeSchedules);
+      const entries = activeSchedules.map(item => ({
+        date: item.date,
+        dayNum: Number(item.date.split("-")[2]),
+        editable: Boolean(item.editable),
+        closedLabel: statusMap[item.date] === "-" ? "締" : statusMap[item.date]
+      }));
+
+      renderCalendarGrid_(entries);
     }
 
-    function renderScheduleCalendar(schedules) {
+    function setupFallbackCalendar() {
+      const next = new Date();
+      next.setMonth(next.getMonth() + 1);
+      const y = next.getFullYear();
+      const mIndex = next.getMonth();
+      targetMonthStr = `${y}-${String(mIndex + 1).padStart(2, "0")}`;
+
+      document.getElementById("page-heading").textContent = "利用希望日アンケート（来月）";
+      document.getElementById("info-banner").textContent =
+        "まだLINE IDが紐づいていません。お名前を入力して初回希望日をお送りください。";
+      document.getElementById("child-select-group").style.display = "none";
+      document.getElementById("name-input-group").style.display = "block";
+      document.getElementById("calendar-title").textContent = `${y}年 ${mIndex + 1}月`;
+
+      setSubmitButtonState(false, "送信する");
+
+      const lastDay = new Date(y, mIndex + 1, 0).getDate();
+      const entries = [];
+      statusMap = {};
+
+      for (let day = 1; day <= lastDay; day++) {
+        const dateStr = `${y}-${String(mIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const isSunday = new Date(y, mIndex, day).getDay() === 0;
+        if (!isSunday) {
+          statusMap[dateStr] = "-";
+        }
+        entries.push({
+          date: dateStr,
+          dayNum: day,
+          editable: !isSunday,
+          closedLabel: "休"
+        });
+      }
+
+      renderCalendarGrid_(entries);
+    }
+
+    function renderCalendarGrid_(entries) {
       const grid = document.getElementById("calendar-grid");
-      resetWeekdayHeaders(grid);
+      grid.innerHTML = WEEKDAYS.map(w => `<div class="weekday">${w}</div>`).join("");
 
-      if (!schedules || schedules.length === 0) return;
+      if (!entries || entries.length === 0) return;
 
-      const firstDate = new Date(schedules[0].date + "T00:00:00");
-      const firstDayIndex = firstDate.getDay();
-
+      const firstDayIndex = new Date(entries[0].date + "T00:00:00").getDay();
       for (let i = 0; i < firstDayIndex; i++) {
         const emptyCell = document.createElement("div");
         emptyCell.className = "day-cell empty";
         grid.appendChild(emptyCell);
       }
 
-      schedules.forEach(item => {
-        const dayNum = Number(item.date.split("-")[2]);
-        const currentVal = statusMap[item.date] || "-";
+      entries.forEach(entry => {
         const cell = document.createElement("div");
-        cell.dataset.date = item.date;
+        cell.dataset.date = entry.date;
 
-        if (!item.editable) {
+        if (!entry.editable) {
           cell.className = "day-cell locked";
-          cell.innerHTML = `
-            <span class="day-number">${dayNum}</span>
-            <span class="day-status">${currentVal === "-" ? "締" : currentVal}</span>
-          `;
-        } else {
-          applyStatusStyle(cell, dayNum, currentVal);
-          cell.onclick = function() {
-            const cur = statusMap[item.date];
-            const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
-            statusMap[item.date] = next;
-            applyStatusStyle(cell, dayNum, next);
-          };
+          cell.innerHTML = `<span class="day-number">${entry.dayNum}</span><span class="day-status">${entry.closedLabel}</span>`;
+          grid.appendChild(cell);
+          return;
         }
+
+        const currentVal = statusMap[entry.date] || "-";
+        applyStatusStyle_(cell, entry.dayNum, currentVal);
+
+        cell.onclick = function() {
+          const cur = statusMap[entry.date];
+          const next = STATUS_CYCLE[(STATUS_CYCLE.indexOf(cur) + 1) % STATUS_CYCLE.length];
+          statusMap[entry.date] = next;
+          applyStatusStyle_(cell, entry.dayNum, next);
+        };
 
         grid.appendChild(cell);
       });
     }
 
-    function applyStatusStyle(cell, dayNum, status) {
+    function applyStatusStyle_(cell, dayNum, status) {
       cell.className = "day-cell";
-      let cls = "status-cross";
-      if (status === "〇") cls = "status-circle";
-      else if (status === "△") cls = "status-triangle";
-      cell.classList.add(cls);
-      cell.innerHTML = `
-        <span class="day-number">${dayNum}</span>
-        <span class="day-status">${status}</span>
-      `;
+      const statusClass =
+        status === "〇" ? "status-circle" :
+        status === "△" ? "status-triangle" : "status-cross";
+      cell.classList.add(statusClass);
+      cell.innerHTML = `<span class="day-number">${dayNum}</span><span class="day-status">${status}</span>`;
     }
 
-    // 未登録ユーザー向け（翌月カレンダーでの初回入力フォールバック）
-    function setupFallbackCalendar() {
-      const d = new Date();
-      d.setMonth(d.getMonth() + 1);
-      const y = d.getFullYear();
-      const m = d.getMonth();
-      targetMonthStr = `${y}-${String(m + 1).padStart(2, "0")}`;
-
-      document.getElementById("page-heading").textContent = "利用希望日アンケート（来月）";
-      document.getElementById("info-banner").textContent = "まだLINE IDが紐づいていません。お名前を入力して初回希望日をお送りください。";
-      document.getElementById("child-select-group").style.display = "none";
-      document.getElementById("name-input-group").style.display = "block";
-      document.getElementById("calendar-title").textContent = `${y}年 ${m + 1}月`;
-
-      const submitBtn = document.getElementById("submit-btn");
-      submitBtn.disabled = false;
-      submitBtn.textContent = "送信する";
-
-      const grid = document.getElementById("calendar-grid");
-      resetWeekdayHeaders(grid);
-
-      const firstDayIndex = new Date(y, m, 1).getDay();
-      const lastDay = new Date(y, m + 1, 0).getDate();
-
-      for (let i = 0; i < firstDayIndex; i++) {
-        const emptyCell = document.createElement("div");
-        emptyCell.className = "day-cell empty";
-        grid.appendChild(emptyCell);
-      }
-
-      for (let day = 1; day <= lastDay; day++) {
-        const dd = String(day).padStart(2, "0");
-        const mm = String(m + 1).padStart(2, "0");
-        const dateStr = `${y}-${mm}-${dd}`;
-        const isSunday = (new Date(y, m, day).getDay() === 0);
-
-        const cell = document.createElement("div");
-        if (isSunday) {
-          cell.className = "day-cell closed";
-          cell.innerHTML = `<span class="day-number">${day}</span><span class="day-status">休</span>`;
-        } else {
-          statusMap[dateStr] = "-";
-          applyStatusStyle(cell, day, "-");
-          cell.onclick = function() {
-            const next = cycle[(cycle.indexOf(statusMap[dateStr]) + 1) % cycle.length];
-            statusMap[dateStr] = next;
-            applyStatusStyle(cell, day, next);
-          };
-        }
-        grid.appendChild(cell);
-      }
-    }
-
-    function resetWeekdayHeaders(grid) {
-      grid.innerHTML = `
-        <div class="weekday">日</div>
-        <div class="weekday">月</div>
-        <div class="weekday">火</div>
-        <div class="weekday">水</div>
-        <div class="weekday">木</div>
-        <div class="weekday">金</div>
-        <div class="weekday">土</div>
-      `;
-    }
-
+    // -------------------------------------------------------------------------
+    // 入力検証・送信・画面切替
+    // -------------------------------------------------------------------------
     function clearError() {
       const nameInput = document.getElementById("name");
       const errorDiv = document.getElementById("error-message");
@@ -486,79 +466,79 @@
       }
     }
 
+    function setSubmitButtonState(disabled, labelText) {
+      const btn = document.getElementById("submit-btn");
+      btn.disabled = disabled;
+      if (labelText) btn.textContent = labelText;
+      document.getElementById("loading").style.display = disabled ? "block" : "none";
+    }
+
     async function submitData() {
       const memo = document.getElementById("memo").value.trim();
-      const btn = document.getElementById("submit-btn");
-
       if (isUnregisteredMode) {
-        const nameInput = document.getElementById("name");
-        const name = nameInput.value.trim();
-        const errorDiv = document.getElementById("error-message");
+        await submitInitialSurvey_(memo);
+      } else {
+        await submitScheduleUpdate_(memo);
+      }
+    }
 
-        if (!name) {
-          nameInput.classList.add("error");
-          errorDiv.textContent = "※ 利用者名を入力してください。";
-          errorDiv.style.display = "block";
-          nameInput.focus();
-          return;
-        }
+    async function submitInitialSurvey_(memo) {
+      const nameInput = document.getElementById("name");
+      const name = nameInput.value.trim();
+      const errorDiv = document.getElementById("error-message");
 
-        const responses = Object.entries(statusMap)
-          .filter(([_, st]) => st === "〇" || st === "△")
-          .map(([date, status]) => ({ date, status }));
-
-        if (responses.length === 0) {
-          alert("利用希望日（〇または△）が1日も選択されていません。");
-          return;
-        }
-
-        btn.disabled = true;
-        document.getElementById("loading").style.display = "block";
-
-        const res = await postToGas({
-          action: "saveInitial",
-          payload: {
-            name,
-            email: currentUserId,
-            memo,
-            targetMonth: targetMonthStr,
-            responses
-          }
-        });
-
-        btn.disabled = false;
-        document.getElementById("loading").style.display = "none";
-
-        if (res.status === "success" || res.ok) {
-          showThankYou("アンケートのご協力ありがとうございました。<br>回答内容が正常に記録されました。");
-        } else {
-          alert("エラーが発生しました: " + (res.message || "保存失敗"));
-        }
+      if (!name) {
+        nameInput.classList.add("error");
+        errorDiv.textContent = "※ 利用者名を入力してください。";
+        errorDiv.style.display = "block";
+        nameInput.focus();
         return;
       }
 
+      const responses = Object.entries(statusMap)
+        .filter(([_, st]) => st === "〇" || st === "△")
+        .map(([date, status]) => ({ date, status }));
+
+      if (responses.length === 0) {
+        alert("利用希望日（〇または△）が1日も選択されていません。");
+        return;
+      }
+
+      setSubmitButtonState(true);
+      const res = await postToGas({
+        action: "saveInitial",
+        payload: {
+          name,
+          email: currentUserId,
+          memo,
+          targetMonth: targetMonthStr,
+          responses
+        }
+      });
+      setSubmitButtonState(false, "送信する");
+
+      if (res.status === "success" || res.ok) {
+        showThankYou("アンケートのご協力ありがとうございました。<br>回答内容が正常に記録されました。");
+      } else {
+        alert("エラーが発生しました: " + (res.message || "保存失敗"));
+      }
+    }
+
+    async function submitScheduleUpdate_(memo) {
       const idx = Number(document.getElementById("child-select").value || 0);
       const child = childrenSchedules[idx];
       if (!child) return;
 
-      const changes = [];
-      for (const item of activeSchedules) {
-        if (!item.editable) continue;
-        const cur = statusMap[item.date];
-        const orig = initialValueMap[item.date];
-        if (cur !== orig) {
-          changes.push({ date: item.date, value: cur });
-        }
-      }
+      const changes = activeSchedules
+        .filter(item => item.editable && statusMap[item.date] !== initialValueMap[item.date])
+        .map(item => ({ date: item.date, value: statusMap[item.date] }));
 
       if (changes.length === 0 && !memo) {
         alert("変更された日付がありません。");
         return;
       }
 
-      btn.disabled = true;
-      document.getElementById("loading").style.display = "block";
-
+      setSubmitButtonState(true);
       const res = await postToGas({
         action: "updateSchedule",
         payload: {
@@ -568,9 +548,7 @@
           memo
         }
       });
-
-      btn.disabled = false;
-      document.getElementById("loading").style.display = "none";
+      setSubmitButtonState(false, "変更を送信する");
 
       if (res.ok) {
         showThankYou("予定の変更を受け付けました。<br>カレンダーへの反映も自動で進みます。");
