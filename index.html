@@ -347,6 +347,8 @@
     let currentUserId = "";
     let currentMonthMode = "next"; // デフォルトは常に翌月('next')、切り替えで今月('current')
     let targetMonthStr = "";
+    let cachedMonthsData = null; // { next: {...}, current: {...} } をキャッシュ保持
+    let isUserUnregistered = false;
     let childrenSchedules = [];
     let activeSchedules = [];
     let initialValueMap = {};
@@ -379,12 +381,12 @@
       return await res.json();
     }
 
-    async function switchMonthMode(mode) {
+    function switchMonthMode(mode) {
       if (currentMonthMode === mode && !isRegistrationMode) return;
       currentMonthMode = mode;
       updateTabAppearance_();
       document.getElementById("memo").value = "";
-      await fetchScheduleFromGas();
+      renderCurrentModeFromCache_();
     }
 
     function updateTabAppearance_() {
@@ -399,27 +401,41 @@
 
       const data = await postToGas({
         action: "getSchedule",
-        userId: currentUserId,
-        monthMode: currentMonthMode
+        userId: currentUserId
       });
 
-      if (data.targetMonth) {
-        targetMonthStr = data.targetMonth;
-      }
-
       if (!data.ok && data.unregistered) {
+        isUserUnregistered = true;
+        cachedMonthsData = null;
         setupRegistrationCalendar(false);
         return;
       }
 
-      if (!data.ok) {
+      if (!data.ok || !data.months) {
         document.getElementById("info-banner").textContent = data.message || "予定の取得に失敗しました。";
         return;
       }
 
+      isUserUnregistered = false;
+      cachedMonthsData = data.months;
+      renderCurrentModeFromCache_();
+    }
+
+    function renderCurrentModeFromCache_() {
+      if (isUserUnregistered || !cachedMonthsData) {
+        setupRegistrationCalendar(false);
+        return;
+      }
+
+      const monthData = cachedMonthsData[currentMonthMode];
+      if (!monthData || !monthData.ok) {
+        document.getElementById("info-banner").textContent = "予定データの表示に失敗しました。";
+        return;
+      }
+
       isRegistrationMode = false;
-      targetMonthStr = data.targetMonth;
-      childrenSchedules = data.children || [];
+      targetMonthStr = monthData.targetMonth;
+      childrenSchedules = monthData.children || [];
 
       if (childrenSchedules.length === 0) {
         setupRegistrationCalendar(false);
@@ -432,10 +448,14 @@
         isNext ? "利用希望日アンケート（翌月）" : "今月の利用予定・変更";
       document.getElementById("calendar-title").textContent = `${Number(yStr)}年 ${Number(mStr)}月`;
 
+      const prevSelectedIdx = Number(document.getElementById("child-select").value || 0);
       const selectEl = document.getElementById("child-select");
       selectEl.innerHTML = childrenSchedules
         .map((c, idx) => `<option value="${idx}">${c.childName}</option>`)
         .join("");
+      if (prevSelectedIdx < childrenSchedules.length) {
+        selectEl.value = String(prevSelectedIdx);
+      }
 
       document.getElementById("child-select-group").style.display = "block";
       document.getElementById("name-input-group").style.display = "none";
@@ -705,6 +725,12 @@
       setSubmitButtonState(false, buttonLabel);
 
       if (res.ok) {
+        // ローカルのキャッシュも即時更新しておく（裏側反映前でも画面上で整合性を保つため）
+        changes.forEach(c => {
+          const targetItem = activeSchedules.find(s => s.date === c.date);
+          if (targetItem) targetItem.value = c.value === "-" ? "" : c.value;
+          initialValueMap[c.date] = c.value;
+        });
         showThankYou("受け付けました。<br>マトリクス表とカレンダーへの反映は自動で進みます。");
       } else {
         alert("変更できませんでした: " + (res.message || "エラー"));
@@ -718,12 +744,12 @@
       window.scrollTo(0, 0);
     }
 
-    async function resetToSchedule() {
+    function resetToSchedule() {
       document.getElementById("memo").value = "";
       document.getElementById("thank-you-view").style.display = "none";
       document.getElementById("form-view").style.display = "block";
       window.scrollTo(0, 0);
-      await fetchScheduleFromGas();
+      renderCurrentModeFromCache_();
     }
   </script>
 </body>
