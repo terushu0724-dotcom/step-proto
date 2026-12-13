@@ -36,9 +36,39 @@
 
     h2 {
       margin-top: 0;
+      margin-bottom: 12px;
       font-size: 1.2rem;
       color: #1a73e8;
       text-align: center;
+    }
+
+    /* 月切り替えタブ */
+    .month-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+      background: #eef2f6;
+      padding: 4px;
+      border-radius: 10px;
+    }
+
+    .month-tab {
+      border: none;
+      background: transparent;
+      padding: 10px 8px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: bold;
+      color: #555;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .month-tab.active {
+      background: #fff;
+      color: #1a73e8;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
     }
 
     .form-group { margin-bottom: 16px; }
@@ -96,9 +126,20 @@
       color: #1a4b8c;
       padding: 10px 12px;
       border-radius: 8px;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       margin-bottom: 14px;
       line-height: 1.5;
+    }
+
+    .urgent-notice {
+      background: #fff8e6;
+      border: 1px solid #f9ab00;
+      color: #7a4900;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      margin-top: 10px;
+      line-height: 1.45;
     }
 
     /* カレンダー */
@@ -193,19 +234,6 @@
     button.submit-btn:hover { background-color: #1557b0; }
     button.submit-btn:disabled { background-color: #ccc; cursor: not-allowed; }
 
-    button.secondary-btn {
-      background-color: #fff;
-      color: #555;
-      border: 1px solid #ccc;
-      padding: 12px 16px;
-      font-size: 0.95rem;
-      font-weight: bold;
-      border-radius: 8px;
-      cursor: pointer;
-      width: 100%;
-      margin-top: 10px;
-    }
-
     #loading { display: none; text-align: center; color: #666; margin-top: 10px; }
 
     #thank-you-view {
@@ -238,7 +266,18 @@
 
   <div class="card">
     <div id="form-view">
-      <h2 id="page-heading">利用希望日の確認・変更</h2>
+      <h2 id="page-heading">利用希望日アンケート（翌月）</h2>
+
+      <!-- デフォルトは翌月、クリックで今月修正に切替 -->
+      <div class="month-tabs">
+        <button type="button" class="month-tab active" id="tab-next" onclick="switchMonthMode('next')">
+          翌月アンケート
+        </button>
+        <button type="button" class="month-tab" id="tab-current" onclick="switchMonthMode('current')">
+          今月の予定修正
+        </button>
+      </div>
+
       <div id="info-banner">LINE情報を確認しています...</div>
 
       <div class="form-group" id="child-select-group" style="display:none;">
@@ -269,6 +308,10 @@
           <span style="color: #999;">- (なし)</span>
           <span style="color: #777; font-weight: bold;">締切/休 (変更不可)</span>
         </div>
+
+        <div class="urgent-notice" id="urgent-notice">
+          ※ 利用日の<strong>3日前まで</strong>は画面から変更できます。2日前〜当日の直前変更・キャンセルは、お電話または公式LINEへ直接ご連絡ください。
+        </div>
       </div>
 
       <div class="form-group">
@@ -287,7 +330,7 @@
     <div id="thank-you-view">
       <h2>送信完了しました</h2>
       <p id="thank-you-msg">回答を受け付けました。<br>名簿・表・カレンダーへの反映は順次自動で進みます。</p>
-      <button class="submit-btn" onclick="resetToSchedule()">予定一覧へ戻る</button>
+      <button class="submit-btn" onclick="resetToSchedule()">予定画面へ戻る</button>
     </div>
   </div>
 
@@ -302,6 +345,7 @@
     const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
 
     let currentUserId = "";
+    let currentMonthMode = "next"; // デフォルトは常に翌月('next')、切り替えで今月('current')
     let targetMonthStr = "";
     let childrenSchedules = [];
     let activeSchedules = [];
@@ -335,9 +379,33 @@
       return await res.json();
     }
 
+    async function switchMonthMode(mode) {
+      if (currentMonthMode === mode && !isRegistrationMode) return;
+      currentMonthMode = mode;
+      updateTabAppearance_();
+      document.getElementById("memo").value = "";
+      await fetchScheduleFromGas();
+    }
+
+    function updateTabAppearance_() {
+      document.getElementById("tab-next").classList.toggle("active", currentMonthMode === "next");
+      document.getElementById("tab-current").classList.toggle("active", currentMonthMode === "current");
+    }
+
     async function fetchScheduleFromGas() {
-      document.getElementById("info-banner").textContent = "現在の予定を読み込んでいます...";
-      const data = await postToGas({ action: "getSchedule", userId: currentUserId });
+      updateTabAppearance_();
+      document.getElementById("info-banner").textContent = "予定データを読み込んでいます...";
+      setSubmitButtonState(true, "読み込み中...");
+
+      const data = await postToGas({
+        action: "getSchedule",
+        userId: currentUserId,
+        monthMode: currentMonthMode
+      });
+
+      if (data.targetMonth) {
+        targetMonthStr = data.targetMonth;
+      }
 
       if (!data.ok && data.unregistered) {
         setupRegistrationCalendar(false);
@@ -359,7 +427,9 @@
       }
 
       const [yStr, mStr] = targetMonthStr.split("-");
-      document.getElementById("page-heading").textContent = "利用希望日の確認・変更";
+      const isNext = currentMonthMode === "next";
+      document.getElementById("page-heading").textContent =
+        isNext ? "利用希望日アンケート（翌月）" : "今月の利用予定・変更";
       document.getElementById("calendar-title").textContent = `${Number(yStr)}年 ${Number(mStr)}月`;
 
       const selectEl = document.getElementById("child-select");
@@ -370,10 +440,12 @@
       document.getElementById("child-select-group").style.display = "block";
       document.getElementById("name-input-group").style.display = "none";
       document.getElementById("back-to-registered-btn").style.display = "none";
-      document.getElementById("info-banner").textContent =
-        "変更したい日付をタップして切替後、「変更を送信する」を押してください。";
 
-      setSubmitButtonState(false, "変更を送信する");
+      document.getElementById("info-banner").textContent = isNext
+        ? "翌月の希望日をタップして入力・変更後、「送信する」を押してください。"
+        : "今月の予定を変更する場合は、利用日の3日前までに日付をタップして「変更を送信する」を押してください。";
+
+      setSubmitButtonState(false, isNext ? "翌月の希望を送信する" : "今月の変更を送信する");
       onChildChange();
     }
 
@@ -386,21 +458,15 @@
       document.getElementById("name").value = "";
       clearError();
 
-      let y, mIndex;
-      if (targetMonthStr && /^\d{4}-\d{2}$/.test(targetMonthStr)) {
-        const parts = targetMonthStr.split("-");
-        y = Number(parts[0]);
-        mIndex = Number(parts[1]) - 1;
-      } else {
-        const next = new Date();
-        next.setMonth(next.getMonth() + 1);
-        y = next.getFullYear();
-        mIndex = next.getMonth();
-        targetMonthStr = `${y}-${String(mIndex + 1).padStart(2, "0")}`;
-      }
+      const offset = currentMonthMode === "current" ? 0 : 1;
+      const base = new Date();
+      const target = new Date(base.getFullYear(), base.getMonth() + offset, 1);
+      const y = target.getFullYear();
+      const mIndex = target.getMonth();
+      targetMonthStr = `${y}-${String(mIndex + 1).padStart(2, "0")}`;
 
       document.getElementById("page-heading").textContent =
-        canGoBack ? "きょうだいの追加登録・希望日入力" : "利用希望日アンケート（初回登録）";
+        canGoBack ? "きょうだいの追加登録・希望日入力" : `利用希望日アンケート（${y}年${mIndex + 1}月）`;
       document.getElementById("info-banner").textContent =
         "お子さんのお名前を入力し、ご希望日をタップして送信してください（名簿・表・カレンダーは自動で反映されます）。";
       document.getElementById("child-select-group").style.display = "none";
@@ -410,21 +476,28 @@
 
       setSubmitButtonState(false, "確認して送信する");
 
+      const today = new Date();
+      const minEditable = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 3);
       const lastDay = new Date(y, mIndex + 1, 0).getDate();
       const entries = [];
       statusMap = {};
 
       for (let day = 1; day <= lastDay; day++) {
+        const cellDate = new Date(y, mIndex, day);
         const dateStr = `${y}-${String(mIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-        const isSunday = new Date(y, mIndex, day).getDay() === 0;
-        if (!isSunday) {
+        const isSunday = cellDate.getDay() === 0;
+        const isWithinDeadline = cellDate.getTime() >= minEditable.getTime();
+        const editable = !isSunday && isWithinDeadline;
+
+        if (editable) {
           statusMap[dateStr] = "-";
         }
         entries.push({
           date: dateStr,
           dayNum: day,
-          editable: !isSunday,
-          closedLabel: "休"
+          editable: editable,
+          isClosed: isSunday,
+          closedLabel: isSunday ? "休" : "締"
         });
       }
 
@@ -446,12 +519,16 @@
         statusMap[item.date] = val;
       });
 
-      const entries = activeSchedules.map(item => ({
-        date: item.date,
-        dayNum: Number(item.date.split("-")[2]),
-        editable: Boolean(item.editable),
-        closedLabel: statusMap[item.date] === "-" ? "締" : statusMap[item.date]
-      }));
+      const entries = activeSchedules.map(item => {
+        const cur = statusMap[item.date];
+        return {
+          date: item.date,
+          dayNum: Number(item.date.split("-")[2]),
+          editable: Boolean(item.editable),
+          isClosed: Boolean(item.isClosed),
+          closedLabel: item.isClosed ? "休" : (cur === "-" ? "締" : cur)
+        };
+      });
 
       renderCalendarGrid_(entries);
     }
@@ -476,6 +553,11 @@
         if (!entry.editable) {
           cell.className = "day-cell locked";
           cell.innerHTML = `<span class="day-number">${entry.dayNum}</span><span class="day-status">${entry.closedLabel}</span>`;
+          if (!entry.isClosed) {
+            cell.onclick = function() {
+              alert("直前（利用日の2日前〜当日）および過去の日付は画面から変更できません。\nお電話または公式LINEへ直接ご連絡ください。");
+            };
+          }
           grid.appendChild(cell);
           return;
         }
@@ -517,7 +599,7 @@
       const btn = document.getElementById("submit-btn");
       btn.disabled = disabled;
       if (labelText) btn.textContent = labelText;
-      document.getElementById("loading").style.display = disabled ? "block" : "none";
+      document.getElementById("loading").style.display = disabled && labelText !== "読み込み中..." ? "block" : "none";
     }
 
     async function submitData() {
@@ -562,7 +644,7 @@
 
       if (!confirm(confirmMsg)) return;
 
-      setSubmitButtonState(true);
+      setSubmitButtonState(true, "送信中...");
       const res = await postToGas({
         action: "saveInitial",
         payload: {
@@ -599,7 +681,8 @@
 
       const summaryLines = changes.map(c => `  ${c.date.slice(5)} → ${c.value === "-" ? "なし(-)" : c.value}`);
       const confirmMsg =
-        `以下の変更を送信しますか？\n\n` +
+        `以下の内容で送信しますか？\n\n` +
+        `・対象月: ${targetMonthStr}\n` +
         `・お子さん: ${child.childName}\n` +
         `・変更日数: ${changes.length}件\n` +
         (summaryLines.length ? summaryLines.join("\n") + "\n" : "") +
@@ -607,20 +690,22 @@
 
       if (!confirm(confirmMsg)) return;
 
-      setSubmitButtonState(true);
+      const buttonLabel = currentMonthMode === "next" ? "翌月の希望を送信する" : "今月の変更を送信する";
+      setSubmitButtonState(true, "送信中...");
       const res = await postToGas({
         action: "updateSchedule",
         payload: {
           userId: currentUserId,
           childName: child.childName,
+          targetMonth: targetMonthStr,
           changes,
           memo
         }
       });
-      setSubmitButtonState(false, "変更を送信する");
+      setSubmitButtonState(false, buttonLabel);
 
       if (res.ok) {
-        showThankYou("変更を受け付けました。<br>マトリクス表とカレンダーへの反映は自動で進みます。");
+        showThankYou("受け付けました。<br>マトリクス表とカレンダーへの反映は自動で進みます。");
       } else {
         alert("変更できませんでした: " + (res.message || "エラー"));
       }
