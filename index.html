@@ -136,19 +136,30 @@
 
     const $ = id => document.getElementById(id);
 
-    // --- LIFF & API ---
-    window.onload = async () => {
-      try {
-        await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) return liff.login();
-        const profile = await liff.getProfile();
-        state.userId = profile.userId;
-        $('debug-info').textContent = 'LINE userId: ' + state.userId;
-        await fetchScheduleFromGas();
-      } catch (err) {
-        $('info-banner').textContent = 'LIFF初期化エラー: ' + (err.message || err);
+    async function initLiffWithRetry() {
+      if (typeof liff === 'undefined') {
+        throw new Error('LIFF SDKが読み込めませんでした（ネットワークまたは配信元を確認してください）');
       }
-    };
+      await liff.init({ liffId: LIFF_ID });
+      if (!liff.isLoggedIn()) {
+        liff.login({ redirectUri: location.href });
+        return false;
+      }
+      const profile = await liff.getProfile();
+      state.userId = profile.userId;
+      $('debug-info').textContent = 'LINE userId: ' + state.userId;
+      return true;
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const ready = await initLiffWithRetry();
+        if (ready) await fetchScheduleFromGas();
+      } catch (err) {
+        const detail = err && err.code ? `${err.code}: ${err.message}` : (err && err.message) || String(err);
+        $('info-banner').textContent = 'LIFF初期化エラー: ' + detail;
+      }
+    });
 
     async function postToGas(bodyObj) {
       const res = await fetch(GAS_API_URL, {
@@ -179,7 +190,6 @@
       renderCurrentModeFromCache();
     }
 
-    // --- 状態・画面描画 ---
     function syncTabs() {
       $('tab-next').classList.toggle('active', state.monthMode === 'next');
       $('tab-current').classList.toggle('active', state.monthMode === 'current');
@@ -320,7 +330,6 @@
       cell.innerHTML = `<span class="day-number">${dayNum}</span><span class="day-status">${status}</span>`;
     }
 
-    // --- 検証・送信 ---
     function clearError() {
       if ($('name').value.trim()) {
         $('name').classList.remove('error');
