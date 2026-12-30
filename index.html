@@ -26,7 +26,7 @@
     textarea { resize: vertical; min-height: 70px; }
     input[type="text"].error { border-color: #d93025; background: #fce8e6; }
     #error-message { color: #d93025; font-size: .85rem; font-weight: 700; margin-top: 6px; display: none; }
-    #info-banner { background: #eef4ff; color: #1a4b8c; padding: 10px 12px; border-radius: 8px; font-size: .86rem; margin-bottom: 14px; line-height: 1.5; }
+    #info-banner { background: #eef4ff; color: #1a4b8c; padding: 10px 12px; border-radius: 8px; font-size: .86rem; margin-bottom: 14px; line-height: 1.5; word-break: break-word; }
     .urgent-notice { background: #fff8e6; border: 1px solid #f9ab00; color: #7a4900; padding: 9px 12px; border-radius: 8px; font-size: .82rem; margin-top: 10px; line-height: 1.45; }
     .calendar-header { font-weight: 700; font-size: 1.1rem; margin-bottom: 12px; }
     .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
@@ -136,10 +136,17 @@
 
     const $ = id => document.getElementById(id);
 
-    async function initLiffWithRetry() {
-      if (typeof liff === 'undefined') {
-        throw new Error('LIFF SDKが読み込めませんでした（ネットワークまたは配信元を確認してください）');
-      }
+    function formatError(err) {
+      if (!err) return '不明なエラー';
+      const parts = [];
+      if (err.name) parts.push(err.name);
+      if (err.code) parts.push(`code=${err.code}`);
+      if (err.message) parts.push(err.message);
+      return parts.join(' / ') || String(err);
+    }
+
+    async function initLiff() {
+      if (typeof liff === 'undefined') throw new Error('LIFF SDKが未定義です');
       await liff.init({ liffId: LIFF_ID });
       if (!liff.isLoggedIn()) {
         liff.login({ redirectUri: location.href });
@@ -153,41 +160,60 @@
 
     window.addEventListener('DOMContentLoaded', async () => {
       try {
-        const ready = await initLiffWithRetry();
+        const ready = await initLiff();
         if (ready) await fetchScheduleFromGas();
       } catch (err) {
-        const detail = err && err.code ? `${err.code}: ${err.message}` : (err && err.message) || String(err);
-        $('info-banner').textContent = 'LIFF初期化エラー: ' + detail;
+        $('info-banner').textContent = 'LIFF初期化エラー: ' + formatError(err);
       }
     });
 
     async function postToGas(bodyObj) {
-      const res = await fetch(GAS_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(bodyObj)
-      });
-      return res.json();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch(GAS_API_URL, {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(bodyObj),
+          signal: controller.signal
+        });
+        const text = await res.text();
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
+        try {
+          return JSON.parse(text);
+        } catch {
+          throw new Error(`JSON解析失敗: ${text.slice(0, 120)}`);
+        }
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     async function fetchScheduleFromGas() {
       syncTabs();
       $('info-banner').textContent = '予定データを読み込んでいます...';
       setSubmitState(true, '読み込み中...');
-      const data = await postToGas({ action: 'getSchedule', userId: state.userId });
+      try {
+        const data = await postToGas({ action: 'getSchedule', userId: state.userId });
 
-      if (!data.ok && data.unregistered) {
-        state.unregistered = true;
-        state.monthsCache = null;
-        return setupRegistrationCalendar(false);
+        if (!data.ok && data.unregistered) {
+          state.unregistered = true;
+          state.monthsCache = null;
+          return setupRegistrationCalendar(false);
+        }
+        if (!data.ok || !data.months) {
+          $('info-banner').textContent = data.message || '予定の取得に失敗しました。';
+          return;
+        }
+        state.unregistered = false;
+        state.monthsCache = data.months;
+        renderCurrentModeFromCache();
+      } catch (err) {
+        $('info-banner').textContent = 'API通信エラー: ' + formatError(err);
+        setSubmitState(true, '再読み込みが必要');
       }
-      if (!data.ok || !data.months) {
-        $('info-banner').textContent = data.message || '予定の取得に失敗しました。';
-        return;
-      }
-      state.unregistered = false;
-      state.monthsCache = data.months;
-      renderCurrentModeFromCache();
     }
 
     function syncTabs() {
@@ -367,16 +393,20 @@
       if (!confirm(`以下の内容で送信しますか？\n\n・対象月: ${state.targetMonth}\n・お名前: ${name}\n・希望日: 〇 ${circle}日 / △ ${triangle}日\n・備考: ${memo || 'なし'}`)) return;
 
       setSubmitState(true, '送信中...');
-      const res = await postToGas({
-        action: 'saveInitial',
-        payload: { name, email: state.userId, userId: state.userId, memo, targetMonth: state.targetMonth, responses }
-      });
-      setSubmitState(false, '確認して送信する');
-
-      if (res.status === 'success' || res.ok) {
-        showThankYou('回答を受け付けました。<br>名簿・マトリクス表・カレンダーへの反映は順次自動で進みます。');
-      } else {
-        alert('エラーが発生しました: ' + (res.message || '保存失敗'));
+      try {
+        const res = await postToGas({
+          action: 'saveInitial',
+          payload: { name, email: state.userId, userId: state.userId, memo, targetMonth: state.targetMonth, responses }
+        });
+        if (res.status === 'success' || res.ok) {
+          showThankYou('回答を受け付けました。<br>名簿・マトリクス表・カレンダーへの反映は順次自動で進みます。');
+        } else {
+          alert('エラーが発生しました: ' + (res.message || '保存失敗'));
+        }
+      } catch (err) {
+        alert('送信エラー: ' + formatError(err));
+      } finally {
+        setSubmitState(false, '確認して送信する');
       }
     }
 
@@ -394,19 +424,23 @@
 
       const label = state.monthMode === 'next' ? '翌月の希望を送信する' : '今月の変更を送信する';
       setSubmitState(true, '送信中...');
-      const res = await postToGas({
-        action: 'updateSchedule',
-        payload: { userId: state.userId, childName: child.childName, targetMonth: state.targetMonth, changes, memo }
-      });
-      setSubmitState(false, label);
-
-      if (!res.ok) return alert('変更できませんでした: ' + (res.message || 'エラー'));
-      changes.forEach(c => {
-        const target = state.schedules.find(s => s.date === c.date);
-        if (target) target.value = c.value === '-' ? '' : c.value;
-        state.initialMap[c.date] = c.value;
-      });
-      showThankYou('受け付けました。<br>マトリクス表とカレンダーへの反映は自動で進みます。');
+      try {
+        const res = await postToGas({
+          action: 'updateSchedule',
+          payload: { userId: state.userId, childName: child.childName, targetMonth: state.targetMonth, changes, memo }
+        });
+        if (!res.ok) return alert('変更できませんでした: ' + (res.message || 'エラー'));
+        changes.forEach(c => {
+          const target = state.schedules.find(s => s.date === c.date);
+          if (target) target.value = c.value === '-' ? '' : c.value;
+          state.initialMap[c.date] = c.value;
+        });
+        showThankYou('受け付けました。<br>マトリクス表とカレンダーへの反映は自動で進みます。');
+      } catch (err) {
+        alert('送信エラー: ' + formatError(err));
+      } finally {
+        setSubmitState(false, label);
+      }
     }
 
     function showThankYou(htmlText) {
