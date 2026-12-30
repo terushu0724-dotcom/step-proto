@@ -26,7 +26,7 @@
     textarea { resize: vertical; min-height: 70px; }
     input[type="text"].error { border-color: #d93025; background: #fce8e6; }
     #error-message { color: #d93025; font-size: .85rem; font-weight: 700; margin-top: 6px; display: none; }
-    #info-banner { background: #eef4ff; color: #1a4b8c; padding: 10px 12px; border-radius: 8px; font-size: .86rem; margin-bottom: 14px; line-height: 1.5; word-break: break-word; }
+    #info-banner { background: #eef4ff; color: #1a4b8c; padding: 10px 12px; border-radius: 8px; font-size: .86rem; margin-bottom: 14px; line-height: 1.5; }
     .urgent-notice { background: #fff8e6; border: 1px solid #f9ab00; color: #7a4900; padding: 9px 12px; border-radius: 8px; font-size: .82rem; margin-top: 10px; line-height: 1.45; }
     .calendar-header { font-weight: 700; font-size: 1.1rem; margin-bottom: 12px; }
     .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
@@ -53,7 +53,8 @@
     #thank-you-view { display: none; text-align: center; padding: 40px 20px; }
     #thank-you-view h2 { color: var(--primary); font-size: 1.5rem; margin-bottom: 16px; }
     #thank-you-view p { color: #555; line-height: 1.6; margin-bottom: 24px; }
-    .debug-box { margin-top: 20px; padding-top: 12px; border-top: 1px dashed #ddd; font-size: .75rem; color: #888; word-break: break-all; }
+    details.debug-box { margin-top: 20px; padding-top: 10px; border-top: 1px dashed #ddd; font-size: .75rem; color: #888; word-break: break-all; }
+    details.debug-box summary { cursor: pointer; color: #999; }
   </style>
 </head>
 <body>
@@ -92,7 +93,7 @@
           <span style="color:#999;">- (なし)</span>
           <span style="color:#777;font-weight:700;">締切/休 (変更不可)</span>
         </div>
-        <div class="urgent-notice">
+        <div class="urgent-notice" id="urgent-notice">
           ※ 利用日の<strong>3日前まで</strong>は画面から変更できます。2日前〜当日の直前変更・キャンセルは、お電話または公式LINEへ直接ご連絡ください。
         </div>
       </div>
@@ -105,7 +106,11 @@
       <div id="error-message"></div>
       <button class="submit-btn" id="submit-btn" onclick="submitData()" disabled>読み込み中...</button>
       <div id="loading">送信中...</div>
-      <div class="debug-box" id="debug-info">LINE userId: 未取得</div>
+
+      <details class="debug-box">
+        <summary>接続情報（確認用）</summary>
+        <div id="debug-info">LINE userId: 未取得</div>
+      </details>
     </div>
 
     <div id="thank-you-view">
@@ -125,6 +130,8 @@
       userId: '',
       monthMode: 'next',
       targetMonth: '',
+      deadlineDays: 3,
+      urgentContactText: 'お電話または公式LINEへ直接ご連絡ください。',
       monthsCache: null,
       unregistered: false,
       registrationMode: false,
@@ -136,36 +143,24 @@
 
     const $ = id => document.getElementById(id);
 
-    function formatError(err) {
-      if (!err) return '不明なエラー';
-      const parts = [];
-      if (err.name) parts.push(err.name);
-      if (err.code) parts.push(`code=${err.code}`);
-      if (err.message) parts.push(err.message);
-      return parts.join(' / ') || String(err);
+    function applyNoticeText() {
+      $('urgent-notice').innerHTML =
+        `※ 利用日の<strong>${state.deadlineDays}日前まで</strong>は画面から変更できます。直前の変更・キャンセルは、${state.urgentContactText}`;
     }
 
-    async function initLiff() {
-      if (typeof liff === 'undefined') throw new Error('LIFF SDKが未定義です');
-      await liff.init({ liffId: LIFF_ID });
-      if (!liff.isLoggedIn()) {
-        liff.login({ redirectUri: location.href });
-        return false;
-      }
-      const profile = await liff.getProfile();
-      state.userId = profile.userId;
-      $('debug-info').textContent = 'LINE userId: ' + state.userId;
-      return true;
-    }
-
-    window.addEventListener('DOMContentLoaded', async () => {
+    window.onload = async () => {
+      applyNoticeText();
       try {
-        const ready = await initLiff();
-        if (ready) await fetchScheduleFromGas();
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) return liff.login();
+        const profile = await liff.getProfile();
+        state.userId = profile.userId;
+        $('debug-info').textContent = 'LINE userId: ' + state.userId;
+        await fetchScheduleFromGas();
       } catch (err) {
-        $('info-banner').textContent = 'LIFF初期化エラー: ' + formatError(err);
+        $('info-banner').textContent = 'LIFF初期化エラー: ' + (err.message || err);
       }
-    });
+    };
 
     async function postToGas(bodyObj) {
       const controller = new AbortController();
@@ -173,19 +168,11 @@
       try {
         const res = await fetch(GAS_API_URL, {
           method: 'POST',
-          mode: 'cors',
-          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(bodyObj),
           signal: controller.signal
         });
-        const text = await res.text();
-        if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
-        try {
-          return JSON.parse(text);
-        } catch {
-          throw new Error(`JSON解析失敗: ${text.slice(0, 120)}`);
-        }
+        return res.json();
       } finally {
         clearTimeout(timer);
       }
@@ -197,6 +184,9 @@
       setSubmitState(true, '読み込み中...');
       try {
         const data = await postToGas({ action: 'getSchedule', userId: state.userId });
+        if (data.deadlineDaysBefore) state.deadlineDays = Number(data.deadlineDaysBefore);
+        if (data.urgentContactText) state.urgentContactText = String(data.urgentContactText);
+        applyNoticeText();
 
         if (!data.ok && data.unregistered) {
           state.unregistered = true;
@@ -211,8 +201,9 @@
         state.monthsCache = data.months;
         renderCurrentModeFromCache();
       } catch (err) {
-        $('info-banner').textContent = 'API通信エラー: ' + formatError(err);
-        setSubmitState(true, '再読み込みが必要');
+        $('info-banner').textContent = '通信が混み合っています。電波を確認して再度お試しください。';
+        setSubmitState(false, '再読み込みする');
+        $('submit-btn').onclick = fetchScheduleFromGas;
       }
     }
 
@@ -230,6 +221,7 @@
     }
 
     function renderCurrentModeFromCache() {
+      $('submit-btn').onclick = submitData;
       if (state.unregistered || !state.monthsCache) return setupRegistrationCalendar(false);
       const monthData = state.monthsCache[state.monthMode];
       if (!monthData || !monthData.ok) {
@@ -255,12 +247,13 @@
       toggleFormMode(false, false);
       $('info-banner').textContent = isNext
         ? '翌月の希望日をタップして入力・変更後、「送信する」を押してください。'
-        : '今月の予定を変更する場合は、利用日の3日前までに日付をタップして「変更を送信する」を押してください。';
+        : `今月の予定を変更する場合は、利用日の${state.deadlineDays}日前までに日付をタップして送信してください。`;
       setSubmitState(false, isNext ? '翌月の希望を送信する' : '今月の変更を送信する');
       onChildChange();
     }
 
     function setupRegistrationCalendar(canGoBack) {
+      $('submit-btn').onclick = submitData;
       state.registrationMode = true;
       $('name').value = '';
       clearError();
@@ -277,7 +270,7 @@
       toggleFormMode(true, canGoBack);
       setSubmitState(false, '確認して送信する');
 
-      const minEditable = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3);
+      const minEditable = new Date(now.getFullYear(), now.getMonth(), now.getDate() + state.deadlineDays);
       const lastDay = new Date(y, mIndex + 1, 0).getDate();
       state.statusMap = {};
       const entries = [];
@@ -336,7 +329,7 @@
           cell.className = 'day-cell locked';
           cell.innerHTML = `<span class="day-number">${entry.dayNum}</span><span class="day-status">${entry.closedLabel}</span>`;
           if (!entry.isClosed) {
-            cell.onclick = () => alert('直前（利用日の2日前〜当日）および過去の日付は画面から変更できません。\nお電話または公式LINEへ直接ご連絡ください。');
+            cell.onclick = () => alert(`直前（利用日の${state.deadlineDays - 1}日前〜当日）および過去の日付は画面から変更できません。\n${state.urgentContactText}`);
           }
           return grid.appendChild(cell);
         }
@@ -401,10 +394,10 @@
         if (res.status === 'success' || res.ok) {
           showThankYou('回答を受け付けました。<br>名簿・マトリクス表・カレンダーへの反映は順次自動で進みます。');
         } else {
-          alert('エラーが発生しました: ' + (res.message || '保存失敗'));
+          alert(res.message || '送信に失敗しました。時間をおいて再度お試しください。');
         }
       } catch (err) {
-        alert('送信エラー: ' + formatError(err));
+        alert('通信エラーが発生しました。電波をご確認のうえ再度お試しください。');
       } finally {
         setSubmitState(false, '確認して送信する');
       }
@@ -429,7 +422,7 @@
           action: 'updateSchedule',
           payload: { userId: state.userId, childName: child.childName, targetMonth: state.targetMonth, changes, memo }
         });
-        if (!res.ok) return alert('変更できませんでした: ' + (res.message || 'エラー'));
+        if (!res.ok) return alert(res.message || '変更できませんでした。');
         changes.forEach(c => {
           const target = state.schedules.find(s => s.date === c.date);
           if (target) target.value = c.value === '-' ? '' : c.value;
@@ -437,7 +430,7 @@
         });
         showThankYou('受け付けました。<br>マトリクス表とカレンダーへの反映は自動で進みます。');
       } catch (err) {
-        alert('送信エラー: ' + formatError(err));
+        alert('通信エラーが発生しました。電波をご確認のうえ再度お試しください。');
       } finally {
         setSubmitState(false, label);
       }
