@@ -6,284 +6,70 @@
   <title>利用希望日アンケート・予定変更</title>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      margin: 0;
-      padding: 0;
-      background-color: #f4f6f8;
-      color: #333;
-    }
-
-    .card {
-      background: #fff;
-      padding: 16px 12px;
-      border-radius: 0;
-      box-sizing: border-box;
-      min-height: 100vh;
-    }
-
+    :root { --primary: #1a73e8; --bg: #f4f6f8; --border: #e0e0e0; --muted: #666; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: var(--bg); color: #333; }
+    .card { background: #fff; padding: 16px 12px; box-sizing: border-box; min-height: 100vh; }
     @media (min-width: 600px) {
       body { padding: 24px; }
-      .card {
-        max-width: 650px;
-        margin: 0 auto;
-        padding: 24px;
-        border-radius: 12px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-        min-height: auto;
-      }
+      .card { max-width: 650px; margin: 0 auto; padding: 24px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.06); min-height: auto; }
     }
-
-    h2 {
-      margin-top: 0;
-      margin-bottom: 12px;
-      font-size: 1.2rem;
-      color: #1a73e8;
-      text-align: center;
-    }
-
-    /* 月切り替えタブ */
-    .month-tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 14px;
-      background: #eef2f6;
-      padding: 4px;
-      border-radius: 10px;
-    }
-
-    .month-tab {
-      border: none;
-      background: transparent;
-      padding: 10px 8px;
-      border-radius: 8px;
-      font-size: 0.9rem;
-      font-weight: bold;
-      color: #555;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .month-tab.active {
-      background: #fff;
-      color: #1a73e8;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
-    }
-
+    h2 { margin: 0 0 12px; font-size: 1.2rem; color: var(--primary); text-align: center; }
+    .month-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; background: #eef2f6; padding: 4px; border-radius: 10px; }
+    .month-tab { border: 0; background: transparent; padding: 10px 8px; border-radius: 8px; font-size: .9rem; font-weight: 700; color: #555; cursor: pointer; }
+    .month-tab.active { background: #fff; color: var(--primary); box-shadow: 0 1px 4px rgba(0,0,0,.1); }
     .form-group { margin-bottom: 16px; }
-    .label-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 6px;
-    }
-    label { display: block; font-weight: bold; margin-bottom: 6px; font-size: 0.9rem; }
+    .label-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    label { display: block; font-weight: 700; margin-bottom: 6px; font-size: .9rem; }
     .label-row label { margin-bottom: 0; }
-
-    .link-btn {
-      background: none;
-      border: none;
-      color: #1a73e8;
-      font-size: 0.85rem;
-      font-weight: bold;
-      cursor: pointer;
-      padding: 4px 6px;
-      text-decoration: underline;
-    }
-
-    input[type="text"], textarea, select {
-      width: 100%;
-      padding: 10px;
-      border: 1px solid #ccc;
-      border-radius: 6px;
-      box-sizing: border-box;
-      font-size: 1rem;
-      font-family: inherit;
-      background: #fff;
-    }
-
-    textarea {
-      resize: vertical;
-      min-height: 70px;
-    }
-
-    input[type="text"].error {
-      border-color: #d93025;
-      background-color: #fce8e6;
-    }
-
-    #error-message {
-      color: #d93025;
-      font-size: 0.85rem;
-      font-weight: bold;
-      margin-top: 6px;
-      display: none;
-    }
-
-    #info-banner {
-      background: #eef4ff;
-      color: #1a4b8c;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.86rem;
-      margin-bottom: 14px;
-      line-height: 1.5;
-    }
-
-    .urgent-notice {
-      background: #fff8e6;
-      border: 1px solid #f9ab00;
-      color: #7a4900;
-      padding: 9px 12px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      margin-top: 10px;
-      line-height: 1.45;
-    }
-
-    /* カレンダー */
-    .calendar-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      font-weight: bold;
-      font-size: 1.1rem;
-    }
-
-    .calendar-grid {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 4px;
-    }
-
-    .weekday {
-      text-align: center;
-      font-weight: bold;
-      font-size: 0.8rem;
-      color: #666;
-      padding-bottom: 4px;
-    }
+    .link-btn { background: none; border: 0; color: var(--primary); font-size: .85rem; font-weight: 700; cursor: pointer; padding: 4px 6px; text-decoration: underline; }
+    input[type="text"], textarea, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 1rem; font-family: inherit; background: #fff; }
+    textarea { resize: vertical; min-height: 70px; }
+    input[type="text"].error { border-color: #d93025; background: #fce8e6; }
+    #error-message { color: #d93025; font-size: .85rem; font-weight: 700; margin-top: 6px; display: none; }
+    #info-banner { background: #eef4ff; color: #1a4b8c; padding: 10px 12px; border-radius: 8px; font-size: .86rem; margin-bottom: 14px; line-height: 1.5; }
+    .urgent-notice { background: #fff8e6; border: 1px solid #f9ab00; color: #7a4900; padding: 9px 12px; border-radius: 8px; font-size: .82rem; margin-top: 10px; line-height: 1.45; }
+    .calendar-header { font-weight: 700; font-size: 1.1rem; margin-bottom: 12px; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .weekday { text-align: center; font-weight: 700; font-size: .8rem; color: var(--muted); padding-bottom: 4px; }
     .weekday:first-child { color: #d93025; }
-    .weekday:last-child { color: #1a73e8; }
-
-    .day-cell {
-      aspect-ratio: 1;
-      background: #f8f9fa;
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-      transition: all 0.1s ease;
-    }
-    .day-cell:hover { background: #f1f3f4; }
-    .day-cell.empty { background: transparent; border: none; cursor: default; }
-
-    .day-cell.closed,
-    .day-cell.locked {
-      background: #e0e0e0;
-      border-color: #d0d0d0;
-      cursor: not-allowed;
-      opacity: 0.85;
-    }
-    .day-cell.closed .day-number,
-    .day-cell.locked .day-number { color: #777; }
-    .day-cell.closed .day-status,
-    .day-cell.locked .day-status { color: #888; }
-
-    .day-number { font-size: 0.85rem; color: #333; }
-    .day-status { font-size: 1.2rem; font-weight: bold; margin-top: 2px; }
-
-    .day-cell.status-circle { background: #e8f0fe; border-color: #1a73e8; }
-    .day-cell.status-circle .day-status { color: #1a73e8; }
-
-    .day-cell.status-triangle { background: #fef7e0; border-color: #f9ab00; }
-    .day-cell.status-triangle .day-status { color: #b06000; }
-
-    .day-cell.status-cross { background: #f8f9fa; }
-    .day-cell.status-cross .day-status { color: #999; }
-
-    .legend {
-      display: flex;
-      justify-content: center;
-      gap: 12px;
-      font-size: 0.8rem;
-      margin-top: 12px;
-      color: #666;
-      flex-wrap: wrap;
-    }
-
-    button.submit-btn {
-      background-color: #1a73e8;
-      color: white;
-      border: none;
-      padding: 14px 20px;
-      font-size: 1rem;
-      font-weight: bold;
-      border-radius: 8px;
-      cursor: pointer;
-      width: 100%;
-      margin-top: 16px;
-    }
-    button.submit-btn:hover { background-color: #1557b0; }
-    button.submit-btn:disabled { background-color: #ccc; cursor: not-allowed; }
-
-    #loading { display: none; text-align: center; color: #666; margin-top: 10px; }
-
-    #thank-you-view {
-      display: none;
-      text-align: center;
-      padding: 40px 20px;
-    }
-    #thank-you-view h2 {
-      color: #1a73e8;
-      font-size: 1.5rem;
-      margin-bottom: 16px;
-    }
-    #thank-you-view p {
-      color: #555;
-      line-height: 1.6;
-      margin-bottom: 24px;
-    }
-
-    .debug-box {
-      margin-top: 20px;
-      padding-top: 12px;
-      border-top: 1px dashed #ddd;
-      font-size: 0.75rem;
-      color: #888;
-      word-break: break-all;
-    }
+    .weekday:last-child { color: var(--primary); }
+    .day-cell { aspect-ratio: 1; background: #f8f9fa; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+    .day-cell.empty { background: transparent; border: 0; cursor: default; }
+    .day-cell.closed, .day-cell.locked { background: #e0e0e0; border-color: #d0d0d0; cursor: not-allowed; opacity: .85; }
+    .day-cell.closed .day-number, .day-cell.locked .day-number { color: #777; }
+    .day-cell.closed .day-status, .day-cell.locked .day-status { color: #888; }
+    .day-number { font-size: .85rem; color: #333; }
+    .day-status { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+    .status-circle { background: #e8f0fe; border-color: var(--primary); }
+    .status-circle .day-status { color: var(--primary); }
+    .status-triangle { background: #fef7e0; border-color: #f9ab00; }
+    .status-triangle .day-status { color: #b06000; }
+    .status-cross { background: #f8f9fa; }
+    .status-cross .day-status { color: #999; }
+    .legend { display: flex; justify-content: center; gap: 12px; font-size: .8rem; margin-top: 12px; color: var(--muted); flex-wrap: wrap; }
+    .submit-btn { background: var(--primary); color: #fff; border: 0; padding: 14px 20px; font-size: 1rem; font-weight: 700; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 16px; }
+    .submit-btn:disabled { background: #ccc; cursor: not-allowed; }
+    #loading { display: none; text-align: center; color: var(--muted); margin-top: 10px; }
+    #thank-you-view { display: none; text-align: center; padding: 40px 20px; }
+    #thank-you-view h2 { color: var(--primary); font-size: 1.5rem; margin-bottom: 16px; }
+    #thank-you-view p { color: #555; line-height: 1.6; margin-bottom: 24px; }
+    .debug-box { margin-top: 20px; padding-top: 12px; border-top: 1px dashed #ddd; font-size: .75rem; color: #888; word-break: break-all; }
   </style>
 </head>
 <body>
-
   <div class="card">
     <div id="form-view">
       <h2 id="page-heading">利用希望日アンケート（翌月）</h2>
-
-      <!-- デフォルトは翌月、クリックで今月修正に切替 -->
       <div class="month-tabs">
-        <button type="button" class="month-tab active" id="tab-next" onclick="switchMonthMode('next')">
-          翌月アンケート
-        </button>
-        <button type="button" class="month-tab" id="tab-current" onclick="switchMonthMode('current')">
-          今月の予定修正
-        </button>
+        <button type="button" class="month-tab active" id="tab-next" onclick="switchMonthMode('next')">翌月アンケート</button>
+        <button type="button" class="month-tab" id="tab-current" onclick="switchMonthMode('current')">今月の予定修正</button>
       </div>
-
       <div id="info-banner">LINE情報を確認しています...</div>
 
       <div class="form-group" id="child-select-group" style="display:none;">
         <div class="label-row">
           <label for="child-select">対象のお子さん</label>
-          <button type="button" class="link-btn" onclick="switchToAddSiblingMode()">＋きょうだいを追加</button>
+          <button type="button" class="link-btn" onclick="setupRegistrationCalendar(true)">＋きょうだいを追加</button>
         </div>
         <select id="child-select" onchange="onChildChange()"></select>
       </div>
@@ -291,25 +77,22 @@
       <div class="form-group" id="name-input-group" style="display:none;">
         <div class="label-row">
           <label for="name">利用者名（児童名）</label>
-          <button type="button" class="link-btn" id="back-to-registered-btn" style="display:none;" onclick="fetchScheduleFromGas()">登録済み一覧に戻る</button>
+          <button type="button" class="link-btn" id="back-to-registered-btn" style="display:none;" onclick="renderCurrentModeFromCache()">登録済み一覧に戻る</button>
         </div>
         <input type="text" id="name" placeholder="例：山田 太郎" oninput="clearError()">
       </div>
 
       <div class="form-group">
         <div class="calendar-header" id="calendar-title">読み込み中...</div>
-
         <div class="calendar-grid" id="calendar-grid"></div>
-
         <div class="legend">
           <span>タップで切替：</span>
-          <span style="color: #1a73e8; font-weight: bold;">〇 (利用希望)</span>
-          <span style="color: #b06000; font-weight: bold;">△ (要相談)</span>
-          <span style="color: #999;">- (なし)</span>
-          <span style="color: #777; font-weight: bold;">締切/休 (変更不可)</span>
+          <span style="color:#1a73e8;font-weight:700;">〇 (利用希望)</span>
+          <span style="color:#b06000;font-weight:700;">△ (要相談)</span>
+          <span style="color:#999;">- (なし)</span>
+          <span style="color:#777;font-weight:700;">締切/休 (変更不可)</span>
         </div>
-
-        <div class="urgent-notice" id="urgent-notice">
+        <div class="urgent-notice">
           ※ 利用日の<strong>3日前まで</strong>は画面から変更できます。2日前〜当日の直前変更・キャンセルは、お電話または公式LINEへ直接ご連絡ください。
         </div>
       </div>
@@ -320,10 +103,8 @@
       </div>
 
       <div id="error-message"></div>
-
       <button class="submit-btn" id="submit-btn" onclick="submitData()" disabled>読み込み中...</button>
       <div id="loading">送信中...</div>
-
       <div class="debug-box" id="debug-info">LINE userId: 未取得</div>
     </div>
 
@@ -335,421 +116,303 @@
   </div>
 
   <script>
-    // =========================================================================
-    // 設定値
-    // =========================================================================
-    const LIFF_ID = "2012802705-d3Ixnrb6";
-    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzqBGEQeZIKWVRCMQKCkSgbB5E7OO91FSlZDg6sv3hHIc1IYYMOWgjC4z-t5wT7Ig/exec";
+    const LIFF_ID = '2012802705-d3Ixnrb6';
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzqBGEQeZIKWVRCMQKCkSgbB5E7OO91FSlZDg6sv3hHIc1IYYMOWgjC4z-t5wT7Ig/exec';
+    const STATUS_CYCLE = ['-', '〇', '△'];
+    const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
-    const STATUS_CYCLE = ["-", "〇", "△"];
-    const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+    const state = {
+      userId: '',
+      monthMode: 'next',
+      targetMonth: '',
+      monthsCache: null,
+      unregistered: false,
+      registrationMode: false,
+      children: [],
+      schedules: [],
+      initialMap: {},
+      statusMap: {}
+    };
 
-    let currentUserId = "";
-    let currentMonthMode = "next"; // デフォルトは常に翌月('next')、切り替えで今月('current')
-    let targetMonthStr = "";
-    let cachedMonthsData = null; // { next: {...}, current: {...} } をキャッシュ保持
-    let isUserUnregistered = false;
-    let childrenSchedules = [];
-    let activeSchedules = [];
-    let initialValueMap = {};
-    let statusMap = {};
-    let isRegistrationMode = false;
+    const $ = id => document.getElementById(id);
 
-    window.onload = async function() {
+    // --- LIFF & API ---
+    window.onload = async () => {
       try {
         await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) {
-          liff.login();
-          return;
-        }
+        if (!liff.isLoggedIn()) return liff.login();
         const profile = await liff.getProfile();
-        currentUserId = profile.userId;
-        document.getElementById("debug-info").textContent = "LINE userId: " + currentUserId;
-
+        state.userId = profile.userId;
+        $('debug-info').textContent = 'LINE userId: ' + state.userId;
         await fetchScheduleFromGas();
       } catch (err) {
-        document.getElementById("info-banner").textContent = "LIFF初期化エラー: " + (err.message || err);
+        $('info-banner').textContent = 'LIFF初期化エラー: ' + (err.message || err);
       }
     };
 
     async function postToGas(bodyObj) {
       const res = await fetch(GAS_API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(bodyObj)
       });
-      return await res.json();
-    }
-
-    function switchMonthMode(mode) {
-      if (currentMonthMode === mode && !isRegistrationMode) return;
-      currentMonthMode = mode;
-      updateTabAppearance_();
-      document.getElementById("memo").value = "";
-      renderCurrentModeFromCache_();
-    }
-
-    function updateTabAppearance_() {
-      document.getElementById("tab-next").classList.toggle("active", currentMonthMode === "next");
-      document.getElementById("tab-current").classList.toggle("active", currentMonthMode === "current");
+      return res.json();
     }
 
     async function fetchScheduleFromGas() {
-      updateTabAppearance_();
-      document.getElementById("info-banner").textContent = "予定データを読み込んでいます...";
-      setSubmitButtonState(true, "読み込み中...");
-
-      const data = await postToGas({
-        action: "getSchedule",
-        userId: currentUserId
-      });
+      syncTabs();
+      $('info-banner').textContent = '予定データを読み込んでいます...';
+      setSubmitState(true, '読み込み中...');
+      const data = await postToGas({ action: 'getSchedule', userId: state.userId });
 
       if (!data.ok && data.unregistered) {
-        isUserUnregistered = true;
-        cachedMonthsData = null;
-        setupRegistrationCalendar(false);
-        return;
+        state.unregistered = true;
+        state.monthsCache = null;
+        return setupRegistrationCalendar(false);
       }
-
       if (!data.ok || !data.months) {
-        document.getElementById("info-banner").textContent = data.message || "予定の取得に失敗しました。";
+        $('info-banner').textContent = data.message || '予定の取得に失敗しました。';
         return;
       }
-
-      isUserUnregistered = false;
-      cachedMonthsData = data.months;
-      renderCurrentModeFromCache_();
+      state.unregistered = false;
+      state.monthsCache = data.months;
+      renderCurrentModeFromCache();
     }
 
-    function renderCurrentModeFromCache_() {
-      if (isUserUnregistered || !cachedMonthsData) {
-        setupRegistrationCalendar(false);
-        return;
-      }
+    // --- 状態・画面描画 ---
+    function syncTabs() {
+      $('tab-next').classList.toggle('active', state.monthMode === 'next');
+      $('tab-current').classList.toggle('active', state.monthMode === 'current');
+    }
 
-      const monthData = cachedMonthsData[currentMonthMode];
+    function switchMonthMode(mode) {
+      if (state.monthMode === mode && !state.registrationMode) return;
+      state.monthMode = mode;
+      $('memo').value = '';
+      syncTabs();
+      renderCurrentModeFromCache();
+    }
+
+    function renderCurrentModeFromCache() {
+      if (state.unregistered || !state.monthsCache) return setupRegistrationCalendar(false);
+      const monthData = state.monthsCache[state.monthMode];
       if (!monthData || !monthData.ok) {
-        document.getElementById("info-banner").textContent = "予定データの表示に失敗しました。";
+        $('info-banner').textContent = '予定データの表示に失敗しました。';
         return;
       }
 
-      isRegistrationMode = false;
-      targetMonthStr = monthData.targetMonth;
-      childrenSchedules = monthData.children || [];
+      state.registrationMode = false;
+      state.targetMonth = monthData.targetMonth;
+      state.children = monthData.children || [];
+      if (!state.children.length) return setupRegistrationCalendar(false);
 
-      if (childrenSchedules.length === 0) {
-        setupRegistrationCalendar(false);
-        return;
-      }
+      const [y, m] = state.targetMonth.split('-').map(Number);
+      const isNext = state.monthMode === 'next';
+      $('page-heading').textContent = isNext ? '利用希望日アンケート（翌月）' : '今月の利用予定・変更';
+      $('calendar-title').textContent = `${y}年 ${m}月`;
 
-      const [yStr, mStr] = targetMonthStr.split("-");
-      const isNext = currentMonthMode === "next";
-      document.getElementById("page-heading").textContent =
-        isNext ? "利用希望日アンケート（翌月）" : "今月の利用予定・変更";
-      document.getElementById("calendar-title").textContent = `${Number(yStr)}年 ${Number(mStr)}月`;
+      const prevIdx = Number($('child-select').value || 0);
+      const selectEl = $('child-select');
+      selectEl.innerHTML = state.children.map((c, i) => `<option value="${i}">${c.childName}</option>`).join('');
+      if (prevIdx < state.children.length) selectEl.value = String(prevIdx);
 
-      const prevSelectedIdx = Number(document.getElementById("child-select").value || 0);
-      const selectEl = document.getElementById("child-select");
-      selectEl.innerHTML = childrenSchedules
-        .map((c, idx) => `<option value="${idx}">${c.childName}</option>`)
-        .join("");
-      if (prevSelectedIdx < childrenSchedules.length) {
-        selectEl.value = String(prevSelectedIdx);
-      }
-
-      document.getElementById("child-select-group").style.display = "block";
-      document.getElementById("name-input-group").style.display = "none";
-      document.getElementById("back-to-registered-btn").style.display = "none";
-
-      document.getElementById("info-banner").textContent = isNext
-        ? "翌月の希望日をタップして入力・変更後、「送信する」を押してください。"
-        : "今月の予定を変更する場合は、利用日の3日前までに日付をタップして「変更を送信する」を押してください。";
-
-      setSubmitButtonState(false, isNext ? "翌月の希望を送信する" : "今月の変更を送信する");
+      toggleFormMode(false, false);
+      $('info-banner').textContent = isNext
+        ? '翌月の希望日をタップして入力・変更後、「送信する」を押してください。'
+        : '今月の予定を変更する場合は、利用日の3日前までに日付をタップして「変更を送信する」を押してください。';
+      setSubmitState(false, isNext ? '翌月の希望を送信する' : '今月の変更を送信する');
       onChildChange();
     }
 
-    function switchToAddSiblingMode() {
-      setupRegistrationCalendar(true);
-    }
-
     function setupRegistrationCalendar(canGoBack) {
-      isRegistrationMode = true;
-      document.getElementById("name").value = "";
+      state.registrationMode = true;
+      $('name').value = '';
       clearError();
 
-      const offset = currentMonthMode === "current" ? 0 : 1;
-      const base = new Date();
-      const target = new Date(base.getFullYear(), base.getMonth() + offset, 1);
-      const y = target.getFullYear();
-      const mIndex = target.getMonth();
-      targetMonthStr = `${y}-${String(mIndex + 1).padStart(2, "0")}`;
+      const offset = state.monthMode === 'current' ? 0 : 1;
+      const now = new Date();
+      const target = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      const y = target.getFullYear(), mIndex = target.getMonth();
+      state.targetMonth = `${y}-${String(mIndex + 1).padStart(2, '0')}`;
 
-      document.getElementById("page-heading").textContent =
-        canGoBack ? "きょうだいの追加登録・希望日入力" : `利用希望日アンケート（${y}年${mIndex + 1}月）`;
-      document.getElementById("info-banner").textContent =
-        "お子さんのお名前を入力し、ご希望日をタップして送信してください（名簿・表・カレンダーは自動で反映されます）。";
-      document.getElementById("child-select-group").style.display = "none";
-      document.getElementById("name-input-group").style.display = "block";
-      document.getElementById("back-to-registered-btn").style.display = canGoBack ? "inline-block" : "none";
-      document.getElementById("calendar-title").textContent = `${y}年 ${mIndex + 1}月`;
+      $('page-heading').textContent = canGoBack ? 'きょうだいの追加登録・希望日入力' : `利用希望日アンケート（${y}年${mIndex + 1}月）`;
+      $('calendar-title').textContent = `${y}年 ${mIndex + 1}月`;
+      $('info-banner').textContent = 'お子さんのお名前を入力し、ご希望日をタップして送信してください（名簿・表・カレンダーは自動で反映されます）。';
+      toggleFormMode(true, canGoBack);
+      setSubmitState(false, '確認して送信する');
 
-      setSubmitButtonState(false, "確認して送信する");
-
-      const today = new Date();
-      const minEditable = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 3);
+      const minEditable = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3);
       const lastDay = new Date(y, mIndex + 1, 0).getDate();
+      state.statusMap = {};
       const entries = [];
-      statusMap = {};
 
       for (let day = 1; day <= lastDay; day++) {
         const cellDate = new Date(y, mIndex, day);
-        const dateStr = `${y}-${String(mIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const dateStr = `${state.targetMonth}-${String(day).padStart(2, '0')}`;
         const isSunday = cellDate.getDay() === 0;
-        const isWithinDeadline = cellDate.getTime() >= minEditable.getTime();
-        const editable = !isSunday && isWithinDeadline;
-
-        if (editable) {
-          statusMap[dateStr] = "-";
-        }
-        entries.push({
-          date: dateStr,
-          dayNum: day,
-          editable: editable,
-          isClosed: isSunday,
-          closedLabel: isSunday ? "休" : "締"
-        });
+        const editable = !isSunday && cellDate.getTime() >= minEditable.getTime();
+        if (editable) state.statusMap[dateStr] = '-';
+        entries.push({ date: dateStr, dayNum: day, editable, isClosed: isSunday, closedLabel: isSunday ? '休' : '締' });
       }
+      renderCalendarGrid(entries);
+    }
 
-      renderCalendarGrid_(entries);
+    function toggleFormMode(isReg, canGoBack) {
+      $('child-select-group').style.display = isReg ? 'none' : 'block';
+      $('name-input-group').style.display = isReg ? 'block' : 'none';
+      $('back-to-registered-btn').style.display = isReg && canGoBack ? 'inline-block' : 'none';
     }
 
     function onChildChange() {
-      const idx = Number(document.getElementById("child-select").value || 0);
-      const child = childrenSchedules[idx];
+      const child = state.children[Number($('child-select').value || 0)];
       if (!child) return;
 
-      activeSchedules = child.schedules || [];
-      initialValueMap = {};
-      statusMap = {};
+      state.schedules = child.schedules || [];
+      state.initialMap = {};
+      state.statusMap = {};
 
-      activeSchedules.forEach(item => {
-        const val = STATUS_CYCLE.includes(item.value) ? item.value : "-";
-        initialValueMap[item.date] = val;
-        statusMap[item.date] = val;
-      });
-
-      const entries = activeSchedules.map(item => {
-        const cur = statusMap[item.date];
+      const entries = state.schedules.map(item => {
+        const val = STATUS_CYCLE.includes(item.value) ? item.value : '-';
+        state.initialMap[item.date] = val;
+        state.statusMap[item.date] = val;
         return {
           date: item.date,
-          dayNum: Number(item.date.split("-")[2]),
+          dayNum: Number(item.date.split('-')[2]),
           editable: Boolean(item.editable),
           isClosed: Boolean(item.isClosed),
-          closedLabel: item.isClosed ? "休" : (cur === "-" ? "締" : cur)
+          closedLabel: item.isClosed ? '休' : (val === '-' ? '締' : val)
         };
       });
-
-      renderCalendarGrid_(entries);
+      renderCalendarGrid(entries);
     }
 
-    function renderCalendarGrid_(entries) {
-      const grid = document.getElementById("calendar-grid");
-      grid.innerHTML = WEEKDAYS.map(w => `<div class="weekday">${w}</div>`).join("");
+    function renderCalendarGrid(entries) {
+      const grid = $('calendar-grid');
+      grid.innerHTML = WEEKDAYS.map(w => `<div class="weekday">${w}</div>`).join('');
+      if (!entries.length) return;
 
-      if (!entries || entries.length === 0) return;
-
-      const firstDayIndex = new Date(entries[0].date + "T00:00:00").getDay();
-      for (let i = 0; i < firstDayIndex; i++) {
-        const emptyCell = document.createElement("div");
-        emptyCell.className = "day-cell empty";
-        grid.appendChild(emptyCell);
-      }
+      const offset = new Date(entries[0].date + 'T00:00:00').getDay();
+      for (let i = 0; i < offset; i++) grid.insertAdjacentHTML('beforeend', '<div class="day-cell empty"></div>');
 
       entries.forEach(entry => {
-        const cell = document.createElement("div");
-        cell.dataset.date = entry.date;
-
+        const cell = document.createElement('div');
         if (!entry.editable) {
-          cell.className = "day-cell locked";
+          cell.className = 'day-cell locked';
           cell.innerHTML = `<span class="day-number">${entry.dayNum}</span><span class="day-status">${entry.closedLabel}</span>`;
           if (!entry.isClosed) {
-            cell.onclick = function() {
-              alert("直前（利用日の2日前〜当日）および過去の日付は画面から変更できません。\nお電話または公式LINEへ直接ご連絡ください。");
-            };
+            cell.onclick = () => alert('直前（利用日の2日前〜当日）および過去の日付は画面から変更できません。\nお電話または公式LINEへ直接ご連絡ください。');
           }
-          grid.appendChild(cell);
-          return;
+          return grid.appendChild(cell);
         }
-
-        const currentVal = statusMap[entry.date] || "-";
-        applyStatusStyle_(cell, entry.dayNum, currentVal);
-
-        cell.onclick = function() {
-          const cur = statusMap[entry.date];
-          const next = STATUS_CYCLE[(STATUS_CYCLE.indexOf(cur) + 1) % STATUS_CYCLE.length];
-          statusMap[entry.date] = next;
-          applyStatusStyle_(cell, entry.dayNum, next);
+        paintCell(cell, entry.dayNum, state.statusMap[entry.date] || '-');
+        cell.onclick = () => {
+          const next = STATUS_CYCLE[(STATUS_CYCLE.indexOf(state.statusMap[entry.date]) + 1) % STATUS_CYCLE.length];
+          state.statusMap[entry.date] = next;
+          paintCell(cell, entry.dayNum, next);
         };
-
         grid.appendChild(cell);
       });
     }
 
-    function applyStatusStyle_(cell, dayNum, status) {
-      cell.className = "day-cell";
-      const statusClass =
-        status === "〇" ? "status-circle" :
-        status === "△" ? "status-triangle" : "status-cross";
-      cell.classList.add(statusClass);
+    function paintCell(cell, dayNum, status) {
+      const cls = status === '〇' ? 'status-circle' : status === '△' ? 'status-triangle' : 'status-cross';
+      cell.className = `day-cell ${cls}`;
       cell.innerHTML = `<span class="day-number">${dayNum}</span><span class="day-status">${status}</span>`;
     }
 
+    // --- 検証・送信 ---
     function clearError() {
-      const nameInput = document.getElementById("name");
-      const errorDiv = document.getElementById("error-message");
-      if (nameInput.value.trim() !== "") {
-        nameInput.classList.remove("error");
-        errorDiv.style.display = "none";
-        errorDiv.textContent = "";
+      if ($('name').value.trim()) {
+        $('name').classList.remove('error');
+        $('error-message').style.display = 'none';
       }
     }
 
-    function setSubmitButtonState(disabled, labelText) {
-      const btn = document.getElementById("submit-btn");
-      btn.disabled = disabled;
-      if (labelText) btn.textContent = labelText;
-      document.getElementById("loading").style.display = disabled && labelText !== "読み込み中..." ? "block" : "none";
+    function setSubmitState(disabled, label) {
+      $('submit-btn').disabled = disabled;
+      if (label) $('submit-btn').textContent = label;
+      $('loading').style.display = disabled && label !== '読み込み中...' ? 'block' : 'none';
     }
 
     async function submitData() {
-      const memo = document.getElementById("memo").value.trim();
-      if (isRegistrationMode) {
-        await submitInitialSurvey_(memo);
-      } else {
-        await submitScheduleUpdate_(memo);
-      }
+      const memo = $('memo').value.trim();
+      state.registrationMode ? await submitInitialSurvey(memo) : await submitScheduleUpdate(memo);
     }
 
-    async function submitInitialSurvey_(memo) {
-      const nameInput = document.getElementById("name");
-      const name = nameInput.value.trim();
-      const errorDiv = document.getElementById("error-message");
-
+    async function submitInitialSurvey(memo) {
+      const name = $('name').value.trim();
       if (!name) {
-        nameInput.classList.add("error");
-        errorDiv.textContent = "※ 利用者名（児童名）を入力してください。";
-        errorDiv.style.display = "block";
-        nameInput.focus();
-        return;
+        $('name').classList.add('error');
+        $('error-message').textContent = '※ 利用者名（児童名）を入力してください。';
+        $('error-message').style.display = 'block';
+        return $('name').focus();
       }
 
-      const responses = Object.entries(statusMap)
-        .filter(([_, st]) => st === "〇" || st === "△")
+      const responses = Object.entries(state.statusMap)
+        .filter(([, st]) => st === '〇' || st === '△')
         .map(([date, status]) => ({ date, status }));
 
-      if (responses.length === 0) {
-        const okZero = confirm("利用希望日（〇または△）が0日ですが、このまま送信しますか？");
-        if (!okZero) return;
-      }
+      if (!responses.length && !confirm('利用希望日（〇または△）が0日ですが、このまま送信しますか？')) return;
+      const circle = responses.filter(r => r.status === '〇').length;
+      const triangle = responses.filter(r => r.status === '△').length;
+      if (!confirm(`以下の内容で送信しますか？\n\n・対象月: ${state.targetMonth}\n・お名前: ${name}\n・希望日: 〇 ${circle}日 / △ ${triangle}日\n・備考: ${memo || 'なし'}`)) return;
 
-      const circleCount = responses.filter(r => r.status === "〇").length;
-      const triangleCount = responses.filter(r => r.status === "△").length;
-      const confirmMsg =
-        `以下の内容で送信しますか？\n\n` +
-        `・対象月: ${targetMonthStr}\n` +
-        `・お名前: ${name}\n` +
-        `・希望日: 〇 ${circleCount}日 / △ ${triangleCount}日\n` +
-        `・備考: ${memo || "なし"}`;
-
-      if (!confirm(confirmMsg)) return;
-
-      setSubmitButtonState(true, "送信中...");
+      setSubmitState(true, '送信中...');
       const res = await postToGas({
-        action: "saveInitial",
-        payload: {
-          name,
-          email: currentUserId,
-          userId: currentUserId,
-          memo,
-          targetMonth: targetMonthStr,
-          responses
-        }
+        action: 'saveInitial',
+        payload: { name, email: state.userId, userId: state.userId, memo, targetMonth: state.targetMonth, responses }
       });
-      setSubmitButtonState(false, "確認して送信する");
+      setSubmitState(false, '確認して送信する');
 
-      if (res.status === "success" || res.ok) {
-        showThankYou("回答を受け付けました。<br>名簿・マトリクス表・カレンダーへの反映は順次自動で進みます。");
+      if (res.status === 'success' || res.ok) {
+        showThankYou('回答を受け付けました。<br>名簿・マトリクス表・カレンダーへの反映は順次自動で進みます。');
       } else {
-        alert("エラーが発生しました: " + (res.message || "保存失敗"));
+        alert('エラーが発生しました: ' + (res.message || '保存失敗'));
       }
     }
 
-    async function submitScheduleUpdate_(memo) {
-      const idx = Number(document.getElementById("child-select").value || 0);
-      const child = childrenSchedules[idx];
+    async function submitScheduleUpdate(memo) {
+      const child = state.children[Number($('child-select').value || 0)];
       if (!child) return;
 
-      const changes = activeSchedules
-        .filter(item => item.editable && statusMap[item.date] !== initialValueMap[item.date])
-        .map(item => ({ date: item.date, value: statusMap[item.date] }));
+      const changes = state.schedules
+        .filter(item => item.editable && state.statusMap[item.date] !== state.initialMap[item.date])
+        .map(item => ({ date: item.date, value: state.statusMap[item.date] }));
 
-      if (changes.length === 0 && !memo) {
-        alert("変更された日付がありません。");
-        return;
-      }
+      if (!changes.length && !memo) return alert('変更された日付がありません。');
+      const lines = changes.map(c => `  ${c.date.slice(5)} → ${c.value === '-' ? 'なし(-)' : c.value}`);
+      if (!confirm(`以下の内容で送信しますか？\n\n・対象月: ${state.targetMonth}\n・お子さん: ${child.childName}\n・変更日数: ${changes.length}件\n${lines.length ? lines.join('\n') + '\n' : ''}・備考: ${memo || 'なし'}`)) return;
 
-      const summaryLines = changes.map(c => `  ${c.date.slice(5)} → ${c.value === "-" ? "なし(-)" : c.value}`);
-      const confirmMsg =
-        `以下の内容で送信しますか？\n\n` +
-        `・対象月: ${targetMonthStr}\n` +
-        `・お子さん: ${child.childName}\n` +
-        `・変更日数: ${changes.length}件\n` +
-        (summaryLines.length ? summaryLines.join("\n") + "\n" : "") +
-        `・備考: ${memo || "なし"}`;
-
-      if (!confirm(confirmMsg)) return;
-
-      const buttonLabel = currentMonthMode === "next" ? "翌月の希望を送信する" : "今月の変更を送信する";
-      setSubmitButtonState(true, "送信中...");
+      const label = state.monthMode === 'next' ? '翌月の希望を送信する' : '今月の変更を送信する';
+      setSubmitState(true, '送信中...');
       const res = await postToGas({
-        action: "updateSchedule",
-        payload: {
-          userId: currentUserId,
-          childName: child.childName,
-          targetMonth: targetMonthStr,
-          changes,
-          memo
-        }
+        action: 'updateSchedule',
+        payload: { userId: state.userId, childName: child.childName, targetMonth: state.targetMonth, changes, memo }
       });
-      setSubmitButtonState(false, buttonLabel);
+      setSubmitState(false, label);
 
-      if (res.ok) {
-        // ローカルのキャッシュも即時更新しておく（裏側反映前でも画面上で整合性を保つため）
-        changes.forEach(c => {
-          const targetItem = activeSchedules.find(s => s.date === c.date);
-          if (targetItem) targetItem.value = c.value === "-" ? "" : c.value;
-          initialValueMap[c.date] = c.value;
-        });
-        showThankYou("受け付けました。<br>マトリクス表とカレンダーへの反映は自動で進みます。");
-      } else {
-        alert("変更できませんでした: " + (res.message || "エラー"));
-      }
+      if (!res.ok) return alert('変更できませんでした: ' + (res.message || 'エラー'));
+      changes.forEach(c => {
+        const target = state.schedules.find(s => s.date === c.date);
+        if (target) target.value = c.value === '-' ? '' : c.value;
+        state.initialMap[c.date] = c.value;
+      });
+      showThankYou('受け付けました。<br>マトリクス表とカレンダーへの反映は自動で進みます。');
     }
 
     function showThankYou(htmlText) {
-      document.getElementById("thank-you-msg").innerHTML = htmlText;
-      document.getElementById("form-view").style.display = "none";
-      document.getElementById("thank-you-view").style.display = "block";
-      window.scrollTo(0, 0);
+      $('thank-you-msg').innerHTML = htmlText;
+      $('form-view').style.display = 'none';
+      $('thank-you-view').style.display = 'block';
+      scrollTo(0, 0);
     }
 
     function resetToSchedule() {
-      document.getElementById("memo").value = "";
-      document.getElementById("thank-you-view").style.display = "none";
-      document.getElementById("form-view").style.display = "block";
-      window.scrollTo(0, 0);
-      renderCurrentModeFromCache_();
+      $('memo').value = '';
+      $('thank-you-view').style.display = 'none';
+      $('form-view').style.display = 'block';
+      scrollTo(0, 0);
+      state.unregistered ? fetchScheduleFromGas() : renderCurrentModeFromCache();
     }
   </script>
 </body>
